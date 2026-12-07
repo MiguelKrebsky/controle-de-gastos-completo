@@ -1,0 +1,40 @@
+# Dados locais e segredos
+/dados/*
+!/dados/.htaccess
+!/dados/segredos.exemplo.php
+
+# Runtime e ferramentas não versionados
+/php/
+/ferramentas/
+/deploy/
+/httpdocs/
+/BACKUP SERVER/
+
+# Bancos, backups e artefatos
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.log
+*.lock
+*.ok
+*.bak
+*.tmp
+*.zip
+*.tar
+*.tar.gz
+*.7z
+
+# Configuração local
+config.local.php
+.env
+.env.*
+
+# Sistema operacional e editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
