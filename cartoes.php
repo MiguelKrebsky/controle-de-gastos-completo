@@ -180,6 +180,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 throw $ex;
             }
             flash('Fatura paga. O valor saiu do caixa na conta escolhida.');
+        } elseif ($acao === 'editar_pagamento_fatura') {
+            $faturaId = (int) ($_POST['fatura_id'] ?? 0);
+            $fatura = cartao_fatura_por_id($faturaId);
+            if (!$fatura || (int) $fatura['cartao_id'] !== $cartaoPost) {
+                throw new InvalidArgumentException('Fatura não encontrada nesse cartão.');
+            }
+            cartao_editar_pagamento_fatura(
+                $faturaId,
+                (int) ($_POST['conta_pagamento_id'] ?? 0),
+                (string) ($_POST['data_pagamento'] ?? '')
+            );
+            flash('Pagamento da fatura atualizado.');
+        } elseif ($acao === 'reabrir_fatura') {
+            $faturaId = (int) ($_POST['fatura_id'] ?? 0);
+            $fatura = cartao_fatura_por_id($faturaId);
+            if (!$fatura || (int) $fatura['cartao_id'] !== $cartaoPost) {
+                throw new InvalidArgumentException('Fatura não encontrada nesse cartão.');
+            }
+            cartao_reabrir_fatura($faturaId);
+            flash('Pagamento excluído. A fatura foi reaberta e o valor voltou ao saldo da conta.');
         }
     } catch (Throwable $ex) {
         $mensagem = $ex->getMessage();
@@ -231,6 +251,9 @@ if ($cartao) {
 }
 $contasPagamento = array_values(array_filter(contas(false), static function ($conta) {
     return ($conta['tipo'] ?? '') !== 'cartao' && (int) ($conta['ativo'] ?? 0) === 1;
+}));
+$contasPagamentoEdicao = array_values(array_filter(contas(false), static function ($conta) {
+    return ($conta['tipo'] ?? '') !== 'cartao';
 }));
 
 $faturas = [];
@@ -602,6 +625,49 @@ require __DIR__ . '/header.php';
                             <?= $pagamentoConta ? ' na conta ' . e($pagamentoConta['nome']) : '' ?>.
                         </div>
                     </div>
+
+                    <form method="post" action="cartoes.php" class="form-grid mb-18">
+                        <?= csrf_campo() ?>
+                        <input type="hidden" name="acao" value="editar_pagamento_fatura">
+                        <input type="hidden" name="cartao_id" value="<?= (int) $cartao['id'] ?>">
+                        <input type="hidden" name="fatura_id" value="<?= (int) $fatura['id'] ?>">
+                        <div class="linha-campos">
+                            <div class="campo span-2">
+                                <label for="editar-pagamento-conta-<?= (int) $fatura['id'] ?>">Conta do pagamento</label>
+                                <select id="editar-pagamento-conta-<?= (int) $fatura['id'] ?>" name="conta_pagamento_id"
+                                        <?= $contasPagamentoEdicao ? '' : 'disabled' ?> required>
+                                    <option value="">Escolha a conta...</option>
+                                    <?php foreach ($contasPagamentoEdicao as $conta): ?>
+                                        <option value="<?= (int) $conta['id'] ?>" <?= (int) $fatura['conta_pagamento_id'] === (int) $conta['id'] ? 'selected' : '' ?>>
+                                            <?= e($conta['nome']) ?><?= (int) ($conta['ativo'] ?? 0) !== 1 ? ' (inativa)' : '' ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="campo">
+                                <label for="editar-pagamento-data-<?= (int) $fatura['id'] ?>">Data do pagamento</label>
+                                <input type="date" id="editar-pagamento-data-<?= (int) $fatura['id'] ?>" name="data_pagamento"
+                                       value="<?= e(substr((string) $fatura['pago_em'], 0, 10)) ?>" max="<?= e($hoje) ?>" required>
+                            </div>
+                            <div class="campo campo-acao">
+                                <button class="btn btn-secundario" type="submit" <?= $contasPagamentoEdicao ? '' : 'disabled' ?>>
+                                    <?= icone('check', 15) ?> Salvar pagamento
+                                </button>
+                            </div>
+                        </div>
+                        <p class="card-sub">Corrija a conta ou a data em que o pagamento foi lançado.</p>
+                    </form>
+
+                    <form method="post" action="cartoes.php" class="mb-18">
+                        <?= csrf_campo() ?>
+                        <input type="hidden" name="acao" value="reabrir_fatura">
+                        <input type="hidden" name="cartao_id" value="<?= (int) $cartao['id'] ?>">
+                        <input type="hidden" name="fatura_id" value="<?= (int) $fatura['id'] ?>">
+                        <button class="btn btn-perigo" type="submit"
+                                data-confirmar="Excluir o pagamento desta fatura? O valor volta ao saldo da conta e as compras continuam na fatura, que será reaberta.">
+                            <?= icone('excluir', 15) ?> Excluir pagamento e reabrir fatura
+                        </button>
+                    </form>
                 <?php else: ?>
                     <form method="post" action="cartoes.php" class="form-grid mb-18">
                         <?= csrf_campo() ?>

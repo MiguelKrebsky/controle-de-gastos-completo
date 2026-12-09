@@ -4,12 +4,15 @@ Sistema web de controle financeiro pessoal feito em **PHP + SQLite**, sem framew
 
 Esta é a versão de portfólio do projeto. Dados reais, bancos SQLite, chaves de API e backups **não são versionados**.
 
+Versão atual: **1.6.2**.
+
 ## Funcionalidades
 
 - **Painel financeiro** com receitas, despesas, saldo acumulado, saldo anterior, média diária, previsão e gráficos.
 - **Lançamentos** com filtros, edição, exclusão, ações em lote e categorização.
 - **Contas** bancárias, carteiras e cartões, com saldo inicial.
 - **Cartões de crédito** com fechamento, vencimento, limite, faturas automáticas e compras parceladas em até 48x.
+- **Faturas pagas** com correção da conta/data do pagamento ou exclusão do pagamento e reabertura da fatura, sem perder as compras.
 - **Orçamentos mensais** por categoria e alerta de estouro.
 - **Importação de extratos em PDF** do Santander e Mercado Pago, com prévia editável e detecção de duplicados.
 - **Relatórios anuais** por mês, categoria e conta, com exportação CSV.

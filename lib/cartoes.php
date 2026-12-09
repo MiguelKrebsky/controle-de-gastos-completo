@@ -436,3 +436,87 @@ function cartao_pagar_fatura(int $faturaId, int $contaPagamentoId, string $dataP
 
     return $lancamentoId;
 }
+
+function cartao_lancamento_pagamento(int $faturaId): ?array
+{
+    $stmt = db()->prepare("sELECT * FROM lancamentos
+        WHERE fatura_id = ? AND origem = 'fatura_cartao'
+        ORDER BY id DESC LIMIT 1");
+    $stmt->execute([$faturaId]);
+    return $stmt->fetch() ?: null;
+}
+
+function cartao_editar_pagamento_fatura(int $faturaId, int $contaPagamentoId, string $dataPagamento): void
+{
+    $fatura = cartao_fatura_por_id($faturaId);
+    if (!$fatura) {
+        throw new InvalidArgumentException('Fatura não encontrada.');
+    }
+    if (($fatura['status'] ?? '') !== 'paga' && empty($fatura['pago_em'])) {
+        throw new InvalidArgumentException('Essa fatura ainda não foi paga.');
+    }
+
+    $conta = conta_por_id($contaPagamentoId);
+    if (!$conta || ($conta['tipo'] ?? '') === 'cartao') {
+        throw new InvalidArgumentException('Escolha uma conta de pagamento válida.');
+    }
+
+    $data = data_iso($dataPagamento);
+    if ($data === null) {
+        throw new InvalidArgumentException('Informe uma data de pagamento válida.');
+    }
+    if ($data > date('Y-m-d')) {
+        throw new InvalidArgumentException('A data do pagamento não pode ser futura.');
+    }
+
+    $pagamento = cartao_lancamento_pagamento($faturaId);
+    if (!$pagamento) {
+        throw new InvalidArgumentException('Lançamento do pagamento não encontrado. Reabra a fatura para corrigir.');
+    }
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("UPDATE lancamentos
+            sET data = ?, conta_id = ?
+            WHERE id = ? AND origem = 'fatura_cartao'");
+        $stmt->execute([$data, $contaPagamentoId, (int) $pagamento['id']]);
+
+        $stmt = $pdo->prepare('UPDATE faturas_cartao
+            sET pago_em = ?, conta_pagamento_id = ?
+            WHERE id = ?');
+        $stmt->execute([$data, $contaPagamentoId, $faturaId]);
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        $pdo->rollBack();
+        throw $ex;
+    }
+}
+
+function cartao_reabrir_fatura(int $faturaId): void
+{
+    $fatura = cartao_fatura_por_id($faturaId);
+    if (!$fatura) {
+        throw new InvalidArgumentException('Fatura não encontrada.');
+    }
+    if (($fatura['status'] ?? '') !== 'paga' && empty($fatura['pago_em'])) {
+        throw new InvalidArgumentException('Essa fatura ainda não foi paga.');
+    }
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("DELETE FROM lancamentos
+            WHERE fatura_id = ? AND origem = 'fatura_cartao'");
+        $stmt->execute([$faturaId]);
+
+        $stmt = $pdo->prepare("UPDATE faturas_cartao
+            sET status = 'aberta', pago_em = NULL, conta_pagamento_id = NULL, lancamento_id = NULL
+            WHERE id = ?");
+        $stmt->execute([$faturaId]);
+        $pdo->commit();
+    } catch (Throwable $ex) {
+        $pdo->rollBack();
+        throw $ex;
+    }
+}
