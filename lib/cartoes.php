@@ -342,6 +342,30 @@ function cartao_compras_da_fatura(int $faturaId): array
     return $stmt->fetchAll();
 }
 
+function cartao_ordenar_faturas(array $faturas, string $mesReferenciaAtual): array
+{
+    usort($faturas, static function (array $a, array $b) use ($mesReferenciaAtual): int {
+        $ma = (string) ($a['mes_referencia'] ?? '');
+        $mb = (string) ($b['mes_referencia'] ?? '');
+        $rank = static function (string $mes) use ($mesReferenciaAtual): int {
+            if ($mes === $mesReferenciaAtual) {
+                return 0;
+            }
+            return $mes > $mesReferenciaAtual ? 1 : 2;
+        };
+        $ra = $rank($ma);
+        $rb = $rank($mb);
+        if ($ra !== $rb) {
+            return $ra <=> $rb;
+        }
+        if ($ra === 1) {
+            return strcmp($ma, $mb);
+        }
+        return strcmp($mb, $ma);
+    });
+    return $faturas;
+}
+
 function cartao_total_em_aberto(int $cartaoId): float
 {
     $stmt = db()->prepare("sELECT COALESCE(sUM(l.valor), 0)

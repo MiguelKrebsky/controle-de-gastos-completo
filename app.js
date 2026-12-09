@@ -14,6 +14,53 @@
         });
     }
 
+    /* Novidades da versao ------------------------------------------------- */
+    var btnNovidades = document.getElementById('btn-novidades');
+    var modalNovidades = document.getElementById('novidades-modal');
+    var chaveNovidades = 'gastos-novidades-vistas';
+
+    if (btnNovidades && modalNovidades) {
+        var versaoNovidades = btnNovidades.getAttribute('data-versao') || '';
+
+        try {
+            if (versaoNovidades && localStorage.getItem(chaveNovidades) !== versaoNovidades) {
+                btnNovidades.classList.add('tem-novidade');
+            }
+        } catch (e) {}
+
+        function fecharNovidades() {
+            if (typeof modalNovidades.close === 'function') {
+                if (modalNovidades.open) modalNovidades.close();
+            } else {
+                modalNovidades.removeAttribute('open');
+            }
+            btnNovidades.setAttribute('aria-expanded', 'false');
+        }
+
+        btnNovidades.addEventListener('click', function () {
+            if (typeof modalNovidades.showModal === 'function') {
+                if (!modalNovidades.open) modalNovidades.showModal();
+            } else {
+                modalNovidades.setAttribute('open', '');
+            }
+            btnNovidades.setAttribute('aria-expanded', 'true');
+            btnNovidades.classList.remove('tem-novidade');
+            try { localStorage.setItem(chaveNovidades, versaoNovidades); } catch (e) {}
+        });
+
+        document.querySelectorAll('[data-fechar-novidades]').forEach(function (botao) {
+            botao.addEventListener('click', fecharNovidades);
+        });
+
+        modalNovidades.addEventListener('close', function () {
+            btnNovidades.setAttribute('aria-expanded', 'false');
+        });
+
+        modalNovidades.addEventListener('click', function (e) {
+            if (e.target === modalNovidades) fecharNovidades();
+        });
+    }
+
     /* Menu lateral no celular -------------------------------------------- */
     var btnMenu = document.querySelector('[data-menu]');
     var sidebar = document.getElementById('sidebar');

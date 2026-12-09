@@ -270,6 +270,7 @@ if ($cartao) {
         $fatura['compras'] = cartao_compras_da_fatura((int) $fatura['id']);
         $faturas[] = $fatura;
     }
+    $faturas = cartao_ordenar_faturas($faturas, (string) $cartao['ciclo']['mes_referencia']);
 
     if ($editarCompraId > 0) {
         $compraEdicao = lancamento_por_id($editarCompraId);

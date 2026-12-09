@@ -79,6 +79,12 @@ $nav = $ehAdmin ? [
             </div>
         </div>
         <div class="topo-dir">
+            <button class="btn-icone novidades-btn" type="button" id="btn-novidades" data-versao="<?= e(APP_VERSAO) ?>"
+                    title="Novidades da versão" aria-label="Novidades da versão" aria-haspopup="dialog"
+                    aria-controls="novidades-modal" aria-expanded="false">
+                <?= icone('novidades', 18) ?>
+                <span class="novidades-ponto" aria-hidden="true"></span>
+            </button>
             <button class="btn-icone tema-btn" type="button" id="btn-tema" title="Alternar tema" aria-label="Alternar tema">
                 <span class="tema-no-escuro"><?= icone('sol', 18) ?></span>
                 <span class="tema-no-claro"><?= icone('lua', 18) ?></span>

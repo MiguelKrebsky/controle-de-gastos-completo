@@ -20,7 +20,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 
 define('APP_NOME', 'Gastos');
 define('APP_SUBTITULO', 'Controle mensal do seu dinheiro');
-define('APP_VERSAO', '1.6.2');
+define('APP_VERSAO', '1.6.3');
 define('SCHEMA_VERSAO', 4);
 define('BASE_DIR', __DIR__);
 define('DADOS_DIR', __DIR__ . DIRECTORY_SEPARATOR . 'dados');
