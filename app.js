@@ -21,12 +21,26 @@
 
     if (btnNovidades && modalNovidades) {
         var versaoNovidades = btnNovidades.getAttribute('data-versao') || '';
+        var novidadesVistas = true;
 
         try {
-            if (versaoNovidades && localStorage.getItem(chaveNovidades) !== versaoNovidades) {
-                btnNovidades.classList.add('tem-novidade');
-            }
+            novidadesVistas = !versaoNovidades || localStorage.getItem(chaveNovidades) === versaoNovidades;
         } catch (e) {}
+
+        if (!novidadesVistas) {
+            btnNovidades.classList.add('tem-novidade');
+        }
+
+        function abrirNovidades() {
+            if (typeof modalNovidades.showModal === 'function') {
+                if (!modalNovidades.open) modalNovidades.showModal();
+            } else {
+                modalNovidades.setAttribute('open', '');
+            }
+            btnNovidades.setAttribute('aria-expanded', 'true');
+            btnNovidades.classList.remove('tem-novidade');
+            try { localStorage.setItem(chaveNovidades, versaoNovidades); } catch (e) {}
+        }
 
         function fecharNovidades() {
             if (typeof modalNovidades.close === 'function') {
@@ -37,16 +51,7 @@
             btnNovidades.setAttribute('aria-expanded', 'false');
         }
 
-        btnNovidades.addEventListener('click', function () {
-            if (typeof modalNovidades.showModal === 'function') {
-                if (!modalNovidades.open) modalNovidades.showModal();
-            } else {
-                modalNovidades.setAttribute('open', '');
-            }
-            btnNovidades.setAttribute('aria-expanded', 'true');
-            btnNovidades.classList.remove('tem-novidade');
-            try { localStorage.setItem(chaveNovidades, versaoNovidades); } catch (e) {}
-        });
+        btnNovidades.addEventListener('click', abrirNovidades);
 
         document.querySelectorAll('[data-fechar-novidades]').forEach(function (botao) {
             botao.addEventListener('click', fecharNovidades);
@@ -59,6 +64,10 @@
         modalNovidades.addEventListener('click', function (e) {
             if (e.target === modalNovidades) fecharNovidades();
         });
+
+        if (!novidadesVistas) {
+            window.setTimeout(abrirNovidades, 350);
+        }
     }
 
     /* Menu lateral no celular -------------------------------------------- */

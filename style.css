@@ -2065,6 +2065,8 @@ input[type="checkbox"] {
 /* Novidades da versao */
 .novidades-btn {
     position: relative;
+    padding: 9px 12px;
+    font-size: 12.5px;
 }
 
 .novidades-ponto {
@@ -2197,6 +2199,14 @@ input[type="checkbox"] {
     }
 
     .modal-novidades-rodape span {
+        display: none;
+    }
+
+    .novidades-btn {
+        padding: 9px;
+    }
+
+    .novidades-texto {
         display: none;
     }
 }

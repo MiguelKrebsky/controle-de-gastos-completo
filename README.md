@@ -13,7 +13,7 @@ Versão atual: **1.6.3**.
 - **Contas** bancárias, carteiras e cartões, com saldo inicial.
 - **Cartões de crédito** com fechamento, vencimento, limite, faturas automáticas e compras parceladas em até 48x.
 - **Faturas pagas** com correção da conta/data do pagamento ou exclusão do pagamento e reabertura da fatura, sem perder as compras.
-- **Novidades da versão** no topo, ao lado do tema claro/escuro, com o resumo das últimas atualizações.
+- **Novidades da versão** no topo, ao lado do tema claro/escuro, com o resumo das últimas atualizações e abertura automática no primeiro acesso após cada atualização.
 - **Orçamentos mensais** por categoria e alerta de estouro.
 - **Importação de extratos em PDF** do Santander e Mercado Pago, com prévia editável e detecção de duplicados.
 - **Relatórios anuais** por mês, categoria e conta, com exportação CSV.
