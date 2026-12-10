@@ -14,14 +14,64 @@
         });
     }
 
-    /* Novidades da versao ------------------------------------------------- */
+    /* Novidades da versao + aviso de feedback ----------------------------- */
     var btnNovidades = document.getElementById('btn-novidades');
     var modalNovidades = document.getElementById('novidades-modal');
-    var chaveNovidades = 'gastos-novidades-vistas';
+    var chaveNovidades = 'gastos-novidades-vistas-v2';
+
+    var modalFeedbackAviso = document.getElementById('feedback-aviso-modal');
+    var chaveFeedbackAviso = 'gastos-feedback-aviso-visto';
+    var feedbackAvisoVisto = true;
+
+    try {
+        feedbackAvisoVisto = !modalFeedbackAviso || localStorage.getItem(chaveFeedbackAviso) === '1';
+    } catch (e) {}
+
+    function abrirFeedbackAviso() {
+        if (!modalFeedbackAviso || feedbackAvisoVisto) return;
+        if (window.location.pathname.indexOf('feedback.php') !== -1) {
+            feedbackAvisoVisto = true;
+            try { localStorage.setItem(chaveFeedbackAviso, '1'); } catch (e) {}
+            return;
+        }
+        if (modalNovidades && modalNovidades.open) {
+            window.setTimeout(abrirFeedbackAviso, 500);
+            return;
+        }
+        if (typeof modalFeedbackAviso.showModal === 'function') {
+            if (!modalFeedbackAviso.open) modalFeedbackAviso.showModal();
+        } else {
+            modalFeedbackAviso.setAttribute('open', '');
+        }
+        feedbackAvisoVisto = true;
+        try { localStorage.setItem(chaveFeedbackAviso, '1'); } catch (e) {}
+    }
+
+    function fecharFeedbackAviso() {
+        if (!modalFeedbackAviso) return;
+        if (typeof modalFeedbackAviso.close === 'function') {
+            if (modalFeedbackAviso.open) modalFeedbackAviso.close();
+        } else {
+            modalFeedbackAviso.removeAttribute('open');
+        }
+    }
+
+    if (modalFeedbackAviso) {
+        document.querySelectorAll('[data-fechar-feedback-aviso]').forEach(function (botao) {
+            botao.addEventListener('click', function () {
+                fecharFeedbackAviso();
+            });
+        });
+
+        modalFeedbackAviso.addEventListener('click', function (e) {
+            if (e.target === modalFeedbackAviso) fecharFeedbackAviso();
+        });
+    }
 
     if (btnNovidades && modalNovidades) {
         var versaoNovidades = btnNovidades.getAttribute('data-versao') || '';
         var novidadesVistas = true;
+        var novidadesAutoAberta = false;
 
         try {
             novidadesVistas = !versaoNovidades || localStorage.getItem(chaveNovidades) === versaoNovidades;
@@ -31,15 +81,23 @@
             btnNovidades.classList.add('tem-novidade');
         }
 
-        function abrirNovidades() {
+        function abrirNovidades(auto) {
             if (typeof modalNovidades.showModal === 'function') {
                 if (!modalNovidades.open) modalNovidades.showModal();
             } else {
                 modalNovidades.setAttribute('open', '');
             }
+            novidadesAutoAberta = !!auto;
             btnNovidades.setAttribute('aria-expanded', 'true');
             btnNovidades.classList.remove('tem-novidade');
             try { localStorage.setItem(chaveNovidades, versaoNovidades); } catch (e) {}
+        }
+
+        function depoisDeNovidades() {
+            if (novidadesAutoAberta) {
+                novidadesAutoAberta = false;
+                window.setTimeout(abrirFeedbackAviso, 300);
+            }
         }
 
         function fecharNovidades() {
@@ -47,11 +105,14 @@
                 if (modalNovidades.open) modalNovidades.close();
             } else {
                 modalNovidades.removeAttribute('open');
+                depoisDeNovidades();
             }
             btnNovidades.setAttribute('aria-expanded', 'false');
         }
 
-        btnNovidades.addEventListener('click', abrirNovidades);
+        btnNovidades.addEventListener('click', function () {
+            abrirNovidades(false);
+        });
 
         document.querySelectorAll('[data-fechar-novidades]').forEach(function (botao) {
             botao.addEventListener('click', fecharNovidades);
@@ -59,6 +120,7 @@
 
         modalNovidades.addEventListener('close', function () {
             btnNovidades.setAttribute('aria-expanded', 'false');
+            depoisDeNovidades();
         });
 
         modalNovidades.addEventListener('click', function (e) {
@@ -66,8 +128,12 @@
         });
 
         if (!novidadesVistas) {
-            window.setTimeout(abrirNovidades, 350);
+            window.setTimeout(function () { abrirNovidades(true); }, 350);
+        } else {
+            window.setTimeout(abrirFeedbackAviso, 700);
         }
+    } else {
+        window.setTimeout(abrirFeedbackAviso, 700);
     }
 
     /* Menu lateral no celular -------------------------------------------- */

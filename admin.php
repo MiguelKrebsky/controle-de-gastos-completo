@@ -99,6 +99,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         redirecionar('admin.php');
     }
 
+    if ($acao === 'feedback_lido' || $acao === 'feedback_excluir') {
+        $feedbackId = (int) ($_POST['feedback_id'] ?? 0);
+        if ($feedbackId > 0) {
+            if ($acao === 'feedback_lido') {
+                $stmt = auth_db()->prepare("UPDATE feedback SET lido_em = COALESCE(lido_em, datetime('now','localtime')) WHERE id = ?");
+                $stmt->execute([$feedbackId]);
+                flash('Feedback marcado como lido.');
+            } else {
+                $stmt = auth_db()->prepare('DELETE FROM feedback WHERE id = ?');
+                $stmt->execute([$feedbackId]);
+                flash('Feedback excluído.');
+            }
+        }
+        redirecionar('admin.php#feedback');
+    }
+
     $alvoId = (int) ($_POST['id'] ?? 0);
     $stmt = auth_db()->prepare('sELECT * FROM usuarios WHERE id = ?');
     $stmt->execute([$alvoId]);
@@ -165,6 +181,15 @@ $totalBloqueados = 0;
 foreach ($usuarios as $item) {
     if ((int) $item['bloqueado'] === 1) {
         $totalBloqueados++;
+    }
+}
+
+$feedbacks = auth_db()->query('SELECT * FROM feedback ORDER BY (lido_em IS NULL) DESC, criado_em DESC, id DESC')->fetchAll();
+$totalFeedbacks = count($feedbacks);
+$totalFeedbacksNovos = 0;
+foreach ($feedbacks as $item) {
+    if (empty($item['lido_em'])) {
+        $totalFeedbacksNovos++;
     }
 }
 
@@ -262,6 +287,65 @@ require __DIR__ . '/header.php';
             </tbody>
         </table>
     </div>
+</section>
+
+<section class="card mt-14" id="feedback">
+    <div class="card-cabecalho">
+        <div>
+            <h1 class="card-titulo">Feedback</h1>
+            <p class="card-sub"><?= $totalFeedbacks ?> mensagem(ns) · <?= $totalFeedbacksNovos ?> não lida(s). Enviado pelos usuários pelo rodapé do sistema.</p>
+        </div>
+        <?= icone('feedback', 20) ?>
+    </div>
+
+    <?php if (!$feedbacks): ?>
+        <p class="dica">Nenhum feedback recebido ainda.</p>
+    <?php else: ?>
+        <div class="tabela-scroll">
+            <table class="tabela">
+                <thead>
+                    <tr>
+                        <th>Usuário</th>
+                        <th>Mensagem</th>
+                        <th>Página</th>
+                        <th>Recebido em</th>
+                        <th class="col-acoes feedback-acoes">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($feedbacks as $item): ?>
+                        <tr>
+                            <td>
+                                <strong><?= e($item['usuario']) ?></strong>
+                                <?php if (empty($item['lido_em'])): ?><span class="badge badge-azul">novo</span><?php endif; ?>
+                            </td>
+                            <td class="col-desc">
+                                <div class="feedback-mensagem"><?= e($item['mensagem']) ?></div>
+                            </td>
+                            <td class="dica"><?= e($item['pagina'] ?? '—') ?></td>
+                            <td class="col-data"><?= e(admin_data_hora($item['criado_em'] ?? null)) ?></td>
+                            <td class="col-acoes feedback-acoes">
+                                <?php if (empty($item['lido_em'])): ?>
+                                    <form method="post" style="display:inline">
+                                        <?= csrf_campo() ?>
+                                        <input type="hidden" name="feedback_id" value="<?= (int) $item['id'] ?>">
+                                        <input type="hidden" name="acao" value="feedback_lido">
+                                        <button class="btn btn-fantasma btn-pequeno" type="submit">Marcar lido</button>
+                                    </form>
+                                <?php endif; ?>
+                                <form method="post" style="display:inline">
+                                    <?= csrf_campo() ?>
+                                    <input type="hidden" name="feedback_id" value="<?= (int) $item['id'] ?>">
+                                    <input type="hidden" name="acao" value="feedback_excluir">
+                                    <button class="btn btn-perigo btn-pequeno" type="submit" data-confirmar="Excluir este feedback?">Excluir</button>
+                                </form>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
 </section>
 
 <section class="card mt-14">

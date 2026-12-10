@@ -1,6 +1,12 @@
     </main>
     <footer class="rodape">
         <span><?= e(APP_NOME) ?> v<?= e(APP_VERSAO) ?> — <?= app_online() ? 'dados no seu servidor' : 'seus dados ficam só neste pendrive' ?> · Desenvolvido por: Miguel Krebsky | Gastos&reg; um sistema registrado sem fins lucrativos.</span>
+        <?php if (empty($ehAdmin)): ?>
+            <a class="rodape-feedback" href="feedback.php?pagina=<?= e(basename((string) ($_SERVER['SCRIPT_NAME'] ?? 'index.php'))) ?>">
+                <?= icone('feedback', 14) ?>
+                <span>Feedback</span>
+            </a>
+        <?php endif; ?>
     </footer>
 </div>
 <dialog class="modal-novidades" id="novidades-modal" aria-labelledby="novidades-titulo">
@@ -12,6 +18,13 @@
         <button class="btn-icone" type="button" data-fechar-novidades aria-label="Fechar novidades"><?= icone('x', 18) ?></button>
     </div>
     <div class="modal-novidades-corpo">
+        <article class="novidade">
+            <span class="novidade-versao">1.6.3</span>
+            <div>
+                <h3>Feedback no rodapé</h3>
+                <p>O link Feedback agora fica em destaque. Envie sugestões, ideias ou problemas e o admin recebe em Administração &gt; Feedback.</p>
+            </div>
+        </article>
         <article class="novidade">
             <span class="novidade-versao">1.6.3</span>
             <div>
@@ -28,10 +41,34 @@
         </article>
     </div>
     <div class="modal-novidades-rodape">
-        <span>Atualizado em 09/12/2026</span>
+        <span>Atualizado em 10/12/2026</span>
         <button class="btn btn-primario" type="button" data-fechar-novidades>Entendi</button>
     </div>
 </dialog>
+<?php if (empty($ehAdmin)): ?>
+<dialog class="modal-novidades modal-feedback-aviso" id="feedback-aviso-modal" aria-labelledby="feedback-aviso-titulo">
+    <div class="modal-novidades-topo">
+        <div>
+            <span class="modal-novidades-etiqueta"><?= icone('feedback', 14) ?> Feedback</span>
+            <h2 id="feedback-aviso-titulo">Ajude a melhorar o Gastos</h2>
+        </div>
+        <button class="btn-icone" type="button" data-fechar-feedback-aviso aria-label="Fechar aviso de feedback"><?= icone('x', 18) ?></button>
+    </div>
+    <div class="modal-novidades-corpo">
+        <article class="novidade">
+            <span class="novidade-versao">Dica</span>
+            <div>
+                <h3>Envie sua sugestão</h3>
+                <p>Encontrou um problema ou tem uma ideia? Use o link Feedback no rodapé. Você pode escrever em poucos minutos e o admin recebe direto no sistema.</p>
+            </div>
+        </article>
+    </div>
+    <div class="modal-novidades-rodape">
+        <button class="btn btn-secundario" type="button" data-fechar-feedback-aviso>Agora não</button>
+        <a class="btn btn-primario" href="feedback.php?pagina=<?= e(basename((string) ($_SERVER['SCRIPT_NAME'] ?? 'index.php'))) ?>" data-fechar-feedback-aviso><?= icone('enviar', 16) ?> Enviar feedback</a>
+    </div>
+</dialog>
+<?php endif; ?>
 <script src="app.js?v=<?= e(APP_VERSAO) ?>"></script>
 <?php if (($pagina ?? '') === 'importar'): ?>
 <script type="module" src="js/pdf-import.js?v=<?= e(APP_VERSAO) ?>"></script>

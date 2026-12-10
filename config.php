@@ -22,6 +22,7 @@ define('APP_NOME', 'Gastos');
 define('APP_SUBTITULO', 'Controle mensal do seu dinheiro');
 define('APP_VERSAO', '1.6.3');
 define('SCHEMA_VERSAO', 4);
+define('AUTH_SCHEMA_VERSAO', 5);
 define('BASE_DIR', __DIR__);
 define('DADOS_DIR', __DIR__ . DIRECTORY_SEPARATOR . 'dados');
 define('AUTH_DB_PATH', DADOS_DIR . DIRECTORY_SEPARATOR . 'auth.db');
@@ -91,7 +92,7 @@ function auth_db(): PDO
     migrar_banco_legado();
     $pdo = abrir_sqlite(AUTH_DB_PATH);
     $versao = (int) $pdo->query('PRAGMA user_version')->fetchColumn();
-    if ($versao < SCHEMA_VERSAO) {
+    if ($versao < AUTH_SCHEMA_VERSAO) {
         $pdo->exec('CREATE TABLE IF NOT EXISTS usuarios (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             usuario TEXT NOT NULL UNIQUE,
@@ -99,7 +100,7 @@ function auth_db(): PDO
             criado_em TEXT NOT NULL DEFAULT (datetime(\'now\',\'localtime\'))
         )');
         garantir_auth_schema($pdo);
-        $pdo->exec('PRAGMA user_version = ' . SCHEMA_VERSAO);
+        $pdo->exec('PRAGMA user_version = ' . AUTH_SCHEMA_VERSAO);
     } else {
         try {
             garantir_admin($pdo);
@@ -111,7 +112,7 @@ function auth_db(): PDO
                 criado_em TEXT NOT NULL DEFAULT (datetime(\'now\',\'localtime\'))
             )');
             garantir_auth_schema($pdo);
-            $pdo->exec('PRAGMA user_version = ' . SCHEMA_VERSAO);
+            $pdo->exec('PRAGMA user_version = ' . AUTH_SCHEMA_VERSAO);
         }
     }
     return $pdo;
@@ -149,6 +150,17 @@ function garantir_auth_schema(PDO $auth): void
     )');
     $auth->exec('CREATE INDEX IF NOT EXISTS idx_recuperacoes_usuario ON recuperacoes(usuario_id, usado_em, id)');
     $auth->exec('CREATE INDEX IF NOT EXISTS idx_recuperacoes_ip ON recuperacoes(ip, criado_em)');
+    $auth->exec('CREATE TABLE IF NOT EXISTS feedback (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        usuario_id INTEGER NOT NULL,
+        usuario TEXT NOT NULL,
+        mensagem TEXT NOT NULL,
+        pagina TEXT,
+        criado_em TEXT NOT NULL DEFAULT (datetime(\'now\',\'localtime\')),
+        lido_em TEXT
+    )');
+    $auth->exec('CREATE INDEX IF NOT EXISTS idx_feedback_criado ON feedback(criado_em, id)');
+    $auth->exec('CREATE INDEX IF NOT EXISTS idx_feedback_lido ON feedback(lido_em)');
     garantir_admin($auth);
 }
 
