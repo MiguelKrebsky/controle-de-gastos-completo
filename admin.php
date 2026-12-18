@@ -86,6 +86,18 @@ function admin_data_hora(?string $valor): string
     return $ts === false ? $valor : date('d/m/Y H:i', $ts);
 }
 
+function admin_dias_sem_acesso(?string $valor): ?int
+{
+    if ($valor === null || trim($valor) === '') {
+        return null;
+    }
+    $ts = strtotime($valor);
+    if ($ts === false) {
+        return null;
+    }
+    return max(0, (int) floor((time() - $ts) / 86400));
+}
+
 function admin_feedback_data_hora(?string $valor): string
 {
     return data_hora_utc_para_local($valor);
@@ -240,6 +252,7 @@ require __DIR__ . '/header.php';
         <div>
             <h1 class="card-titulo">Usuários</h1>
             <p class="card-sub"><?= $totalUsuarios ?> conta(s) · <?= $totalBloqueados ?> bloqueada(s). O email é usado na recuperação de senha. Bloquear encerra a sessão e impede novo login. Excluir apaga o banco e os extratos.</p>
+            <p class="card-sub">Obs.: o controle de último acesso foi implementado em 10/12/2026. Use a coluna Último acesso para acompanhar quem entrou desde então e revisar contas paradas há 30 dias ou mais.</p>
         </div>
         <?= icone('usuario', 20) ?>
     </div>
@@ -285,7 +298,15 @@ require __DIR__ . '/header.php';
                             </form>
                         </td>
                         <td><?= e($item['criado_em']) ?></td>
-                        <td><?= e(admin_data_hora($item['ultimo_acesso'] ?? null)) ?></td>
+                        <td>
+                            <?= e(admin_data_hora($item['ultimo_acesso'] ?? null)) ?>
+                            <?php $diasSemAcesso = admin_dias_sem_acesso($item['ultimo_acesso'] ?? null); ?>
+                            <?php if ($diasSemAcesso === null): ?>
+                                <br><span class="dica">nunca acessou</span>
+                            <?php elseif ($diasSemAcesso >= 30): ?>
+                                <br><span class="dica">sem acesso há <?= $diasSemAcesso ?> dias</span>
+                            <?php endif; ?>
+                        </td>
                         <td><?= e(admin_tamanho_usuario((int) $item['id'])) ?></td>
                         <td>
                             <?php if ($alvoProtegido): ?>

@@ -33,7 +33,7 @@ if (PHP_SAPI !== 'cli' && !headers_sent()) {
 
 define('APP_NOME', 'Gastos');
 define('APP_SUBTITULO', 'Controle mensal do seu dinheiro');
-define('APP_VERSAO', '1.8.1');
+define('APP_VERSAO', '1.8.2');
 define('SENHA_MINIMA', 10);
 define('SESSAO_INATIVIDADE_SEGUNDOS', 2 * 60 * 60);
 define('SCHEMA_VERSAO', 4);

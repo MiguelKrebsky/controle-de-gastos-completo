@@ -4,7 +4,7 @@ Sistema web de controle financeiro pessoal feito em **PHP + SQLite**, sem framew
 
 Esta é a versão de portfólio do projeto. Dados reais, bancos SQLite, chaves de API e backups **não são versionados**.
 
-Versão atual: **1.8.1**.
+Versão atual: **1.8.2**.
 
 ## Funcionalidades
 
