@@ -1,6 +1,11 @@
 <?php
 require_once __DIR__ . '/config.php';
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    redirecionar('index.php');
+}
+csrf_verificar();
+
 $_SESSION = [];
 if (ini_get('session.use_cookies')) {
     $paras = session_get_cookie_params();

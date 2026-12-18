@@ -20,7 +20,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
         if ($acao === 'novo_cartao' || $acao === 'editar_cartao') {
             $id = (int) ($_POST['id'] ?? 0);
-            $nome = trim((string) ($_POST['nome'] ?? ''));
+            $nome = texto_limitado($_POST['nome'] ?? '', 60);
             $cor = (string) ($_POST['cor'] ?? '#6366f1');
             $fechamento = cartao_dia_valido($_POST['fechamento_dia'] ?? 1);
             $vencimento = cartao_dia_valido($_POST['vencimento_dia'] ?? 10);
@@ -88,11 +88,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             }
 
             $data = data_iso($_POST['data'] ?? '');
-            $descricao = trim((string) ($_POST['descricao'] ?? ''));
+            $descricao = texto_limitado($_POST['descricao'] ?? '', 180);
             $valor = abs(parse_valor($_POST['valor'] ?? ''));
             $parcelas = max(1, min(48, (int) ($_POST['parcelas'] ?? 1)));
             $categoriaId = (int) ($_POST['categoria_id'] ?? 0) ?: null;
-            $observacao = trim((string) ($_POST['observacao'] ?? ''));
+            $observacao = texto_limitado($_POST['observacao'] ?? '', 250);
 
             if ($data === null) {
                 throw new InvalidArgumentException('Informe uma data válida.');
@@ -202,8 +202,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             flash('Pagamento excluído. A fatura foi reaberta e o valor voltou ao saldo da conta.');
         }
     } catch (Throwable $ex) {
-        $mensagem = $ex->getMessage();
-        if (str_contains($mensagem, 'UNIQUE')) {
+        error_log('Falha em cartoes.php: ' . $ex->getMessage());
+        $mensagem = $ex instanceof RuntimeException || $ex instanceof InvalidArgumentException ? $ex->getMessage() : 'Não foi possível concluir a operação. Tente novamente.';
+        if (str_contains($ex->getMessage(), 'UNIQUE')) {
             $mensagem = 'Já existe uma conta ou cartão com esse nome.';
         }
         flash($mensagem, 'erro');

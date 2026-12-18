@@ -27,6 +27,15 @@ function recuperacao_tentativas_ip(string $ip): int
     return (int) $stmt->fetchColumn();
 }
 
+function recuperacao_tentativas_usuario(int $usuarioId): int
+{
+    recuperacao_preparar();
+    $desde = date('Y-m-d H:i:s', time() - 60 * 60);
+    $stmt = auth_db()->prepare('SELECT COUNT(*) FROM recuperacoes WHERE usuario_id = ? AND criado_em >= ?');
+    $stmt->execute([$usuarioId, $desde]);
+    return (int) $stmt->fetchColumn();
+}
+
 function recuperacao_criar(int $usuarioId, string $ip): string
 {
     recuperacao_preparar();

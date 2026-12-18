@@ -34,17 +34,53 @@ function extrair_texto_pdf(string $caminho): array
             continue;
         }
 
-        $saida = stream_get_contents($pipes[1]);
-        $erro = stream_get_contents($pipes[2]);
+        stream_set_blocking($pipes[1], false);
+        stream_set_blocking($pipes[2], false);
+        $saida = '';
+        $erro = '';
+        $limiteSaida = 5 * 1024 * 1024;
+        $prazo = microtime(true) + 10;
+        $excedeu = false;
+        while (true) {
+            $status = proc_get_status($processo);
+            $trecho = stream_get_contents($pipes[1]);
+            if (is_string($trecho) && $trecho !== '') {
+                $saida .= $trecho;
+            }
+            $trechoErro = stream_get_contents($pipes[2]);
+            if (is_string($trechoErro) && $trechoErro !== '' && strlen($erro) < 65536) {
+                $erro .= substr($trechoErro, 0, 65536 - strlen($erro));
+            }
+            if (strlen($saida) > $limiteSaida) {
+                $excedeu = true;
+                proc_terminate($processo);
+                break;
+            }
+            if (!$status['running']) {
+                $restante = stream_get_contents($pipes[1]);
+                if (is_string($restante)) {
+                    $saida .= $restante;
+                }
+                break;
+            }
+            if (microtime(true) > $prazo) {
+                $excedeu = true;
+                proc_terminate($processo);
+                break;
+            }
+            usleep(20000);
+        }
         fclose($pipes[1]);
         fclose($pipes[2]);
         $codigo = proc_close($processo);
-
-        $saida = (string) $saida;
+        if ($excedeu) {
+            return ['ok' => false, 'texto' => '', 'erro' => 'O PDF demorou demais ou gerou texto demais para ler no servidor. Tente um extrato menor ou leia pelo navegador.'];
+        }
         if ($codigo === 0 && trim($saida) !== '') {
             return ['ok' => true, 'texto' => $saida, 'erro' => ''];
         }
-        $ultimoErro = trim((string) $erro) ?: ('pdftotext retornou código ' . $codigo);
+        error_log('pdftotext falhou (codigo ' . $codigo . '): ' . substr(trim((string) $erro), 0, 300));
+        $ultimoErro = 'Não foi possível ler o texto deste PDF no servidor. Tente ler pelo navegador.';
     }
 
     return ['ok' => false, 'texto' => '', 'erro' => $ultimoErro ?: 'Não foi possível extrair texto do PDF.'];

@@ -21,8 +21,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $erro = 'Use de 3 a 30 caracteres (Juntos) : Utilize o "_" para espaço';
     } elseif ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
         $erro = 'Informe um email válido para recuperar a senha.';
-    } elseif (strlen($senha) < 6) {
-        $erro = 'A senha precisa ter pelo menos 6 caracteres.';
+    } elseif (nome_reservado($usuario)) {
+        $erro = 'Este nome de usuário é reservado. Escolha outro.';
+    } elseif (!captcha_validar()) {
+        $erro = 'Confirme que você não é um robô respondendo a continha abaixo.';
+        captcha_gerar();
+    } elseif (limite_excedido('cadastro', 5, 60 * 60)) {
+        $erro = 'Muitos cadastros a partir desta conexão. Tente novamente mais tarde.';
+    } elseif (mb_strlen($senha) < SENHA_MINIMA) {
+        $erro = 'A senha precisa ter pelo menos ' . SENHA_MINIMA . ' caracteres.';
     } elseif ($senha !== $confirmar) {
         $erro = 'As senhas não conferem.';
     } else {
@@ -42,6 +49,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $_SESSION['usuario_id'] = $usuarioId;
                 $_SESSION['usuario_nome'] = $usuario;
                 $_SESSION['credencial_versao'] = 0;
+                $_SESSION['ultima_atividade'] = time();
+                $_SESSION['csrf'] = bin2hex(random_bytes(32));
                 flash('Conta criada. Seus dados começaram vazios e separados.');
                 redirecionar('index.php');
             } catch (Throwable $ex) {
@@ -61,6 +70,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         try {
             var tema = localStorage.getItem('gastos-tema');
             if (tema === 'light' || tema === 'dark') document.documentElement.dataset.theme = tema;
+            var natalAtivo = true;
+            try { natalAtivo = localStorage.getItem('gastos-natal') !== '0'; } catch (e) {}
+            if (natalAtivo) document.documentElement.dataset.natal = '1';
         } catch (e) {}
     </script>
     <link rel="stylesheet" href="style.css?v=<?= e(APP_VERSAO) ?>">
@@ -94,12 +106,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             </div>
             <div class="campo">
                 <label for="senha">Senha</label>
-                <input type="password" id="senha" name="senha" minlength="6" autocomplete="new-password" required>
+                <input type="password" id="senha" name="senha" minlength="10" autocomplete="new-password" required>
             </div>
             <div class="campo">
                 <label for="confirmar_senha">Confirmar senha</label>
-                <input type="password" id="confirmar_senha" name="confirmar_senha" minlength="6" autocomplete="new-password" required>
+                <input type="password" id="confirmar_senha" name="confirmar_senha" minlength="10" autocomplete="new-password" required>
             </div>
+            <?= captcha_campo_html() ?>
             <button class="btn btn-primario" type="submit">Criar conta</button>
         </form>
 

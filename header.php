@@ -6,6 +6,7 @@ $titulo = $titulo ?? 'Painel';
 $pagina = $pagina ?? '';
 $u = usuario_logado();
 $ehAdmin = usuario_e_admin($u);
+$respostasPendentes = $ehAdmin ? 0 : feedback_respostas_pendentes((int) ($u['id'] ?? 0));
 
 $nav = $ehAdmin ? [
     ['id' => 'admin', 'nome' => 'Usuários', 'url' => 'admin.php', 'icone' => 'usuario'],
@@ -30,6 +31,9 @@ $nav = $ehAdmin ? [
         try {
             var tema = localStorage.getItem('gastos-tema');
             if (tema === 'light' || tema === 'dark') document.documentElement.dataset.theme = tema;
+            var natalAtivo = true;
+            try { natalAtivo = localStorage.getItem('gastos-natal') !== '0'; } catch (e) {}
+            if (natalAtivo) document.documentElement.dataset.natal = '1';
         } catch (e) {}
     </script>
     <link rel="stylesheet" href="style.css?v=<?= e(APP_VERSAO) ?>">
@@ -63,8 +67,11 @@ $nav = $ehAdmin ? [
                 <strong><?= e(moeda(saldo_total())) ?></strong>
             </div>
         <?php endif; ?>
+        <button class="nav-item natal-item" type="button" id="btn-natal" aria-pressed="false" title="Ativar tema de Natal">
+            <?= icone('arvore', 19) ?><span>Tema de Natal</span>
+        </button>
         <a class="nav-item" href="senha.php"><?= icone('usuario', 19) ?><span>Trocar senha</span></a>
-        <a class="nav-item nav-sair" href="logout.php"><?= icone('sair', 19) ?><span>sair</span></a>
+        <form method="post" action="logout.php" style="margin:0"><?= csrf_campo() ?><button class="nav-item nav-sair" type="submit" style="background:none;border:0;width:100%;text-align:left;font:inherit;cursor:pointer"><?= icone('sair', 19) ?><span>sair</span></button></form>
         <small class="versao">v<?= e(APP_VERSAO) ?> · <?= app_online() ? 'online' : 'uso local' ?></small>
     </div>
 </aside>
@@ -94,11 +101,22 @@ $nav = $ehAdmin ? [
                 <?= icone('usuario', 15) ?>
                 <span><?= e($u['usuario'] ?? '') ?></span>
             </a>
-            <a class="btn btn-fantasma btn-sair" href="logout.php"><?= icone('sair', 15) ?><span>sair</span></a>
+            <form method="post" action="logout.php" style="margin:0;display:inline"><?= csrf_campo() ?><button class="btn btn-fantasma btn-sair" type="submit"><?= icone('sair', 15) ?><span>sair</span></button></form>
         </div>
     </header>
 
     <main class="principal">
+        <?php if ($respostasPendentes > 0): ?>
+            <a class="feedback-resposta-notificacao" href="feedback.php#historico">
+                <?= icone('feedback', 18) ?>
+                <span>
+                    <strong><?= $respostasPendentes === 1 ? 'Seu feedback foi respondido' : 'Você tem novas respostas no seu feedback' ?></strong>
+                    <small>Clique para ver no seu histórico</small>
+                </span>
+                <?= icone('direita', 16) ?>
+            </a>
+        <?php endif; ?>
+
         <?php $f = flash(); if ($f): ?>
             <div class="flash flash-<?= e($f['tipo']) ?>" data-flash>
                 <?= icone($f['tipo'] === 'erro' ? 'alerta' : 'check', 18) ?>

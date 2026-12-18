@@ -38,3 +38,11 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Segredos e backups (reforço explícito)
+dados/segredos.php
+**/segredos.php
+!dados/segredos.exemplo.php
+backup*.zip
+*.pre-importe
+*.anterior

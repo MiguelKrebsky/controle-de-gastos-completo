@@ -288,7 +288,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            flash('Erro ao importar: ' . $ex->getMessage(), 'erro');
+            error_log('Falha ao importar: ' . $ex->getMessage());
+            flash($ex instanceof RuntimeException || $ex instanceof InvalidArgumentException ? $ex->getMessage() : 'Erro ao importar. Verifique o arquivo e tente novamente.', 'erro');
             redirecionar('importar.php?token=' . $token);
         }
 

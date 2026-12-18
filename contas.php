@@ -11,7 +11,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
         if ($acao === 'nova' || $acao === 'editar') {
             $id = (int) ($_POST['id'] ?? 0);
-            $nome = trim((string) ($_POST['nome'] ?? ''));
+            $nome = texto_limitado($_POST['nome'] ?? '', 60);
             $tipo = (string) ($_POST['tipo'] ?? 'banco');
             $cor = (string) ($_POST['cor'] ?? '#6366f1');
             $saldoInicial = parse_valor($_POST['saldo_inicial'] ?? '0');
@@ -52,8 +52,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             flash('Conta excluída.');
         }
     } catch (Throwable $ex) {
-        $mensagem = $ex->getMessage();
-        if (str_contains($mensagem, 'UNIQUE')) {
+        error_log('Falha em contas.php: ' . $ex->getMessage());
+        $mensagem = $ex instanceof RuntimeException || $ex instanceof InvalidArgumentException ? $ex->getMessage() : 'Não foi possível concluir a operação. Tente novamente.';
+        if (str_contains($ex->getMessage(), 'UNIQUE')) {
             $mensagem = 'Já existe uma conta com esse nome.';
         }
         flash($mensagem, 'erro');

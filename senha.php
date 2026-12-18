@@ -12,7 +12,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
     if ($acao === 'salvar_email') {
         $email = strtolower(trim((string) ($_POST['email'] ?? '')));
-        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        $senhaAtualEmail = (string) ($_POST['senha_atual'] ?? '');
+        if (!$usuarioAtual || !password_verify($senhaAtualEmail, $usuarioAtual['senha_hash'])) {
+            $erro = 'Informe a senha atual para trocar o email de recuperação.';
+        } elseif ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
             $erro = 'Informe um email válido.';
         } else {
             $stmt = auth_db()->prepare('sELECT COUNT(*) FROM usuarios WHERE email = ? AND id <> ?');
@@ -33,8 +36,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 
         if (!$usuarioAtual || !password_verify($atual, $usuarioAtual['senha_hash'])) {
             $erro = 'A senha atual está incorreta.';
-        } elseif (mb_strlen($nova) < 6) {
-            $erro = 'A nova senha precisa ter pelo menos 6 caracteres.';
+        } elseif (mb_strlen($nova) < SENHA_MINIMA) {
+            $erro = 'A nova senha precisa ter pelo menos ' . SENHA_MINIMA . ' caracteres.';
         } elseif ($nova !== $confirma) {
             $erro = 'A confirmação não bate com a nova senha.';
         } else {
@@ -77,12 +80,12 @@ require __DIR__ . '/header.php';
             </div>
             <div class="campo">
                 <label for="senha_nova">Nova senha</label>
-                <input type="password" id="senha_nova" name="senha_nova" minlength="6" autocomplete="new-password" required>
-                <span class="dica">Mínimo de 6 caracteres.</span>
+                <input type="password" id="senha_nova" name="senha_nova" minlength="10" autocomplete="new-password" required>
+                <span class="dica">Mínimo de 10 caracteres.</span>
             </div>
             <div class="campo">
                 <label for="senha_confirma">Confirmar nova senha</label>
-                <input type="password" id="senha_confirma" name="senha_confirma" minlength="6" autocomplete="new-password" required>
+                <input type="password" id="senha_confirma" name="senha_confirma" minlength="10" autocomplete="new-password" required>
             </div>
             <div class="form-acoes">
                 <a class="btn btn-secundario" href="configuracoes.php">Voltar</a>
@@ -102,6 +105,11 @@ require __DIR__ . '/header.php';
                 <label for="email">Email</label>
                 <input type="email" id="email" name="email" value="<?= e($email) ?>" autocomplete="email" required>
                 <span class="dica">Cada conta precisa ter um email próprio.</span>
+            </div>
+            <div class="campo">
+                <label for="senha_atual_email">Senha atual</label>
+                <input type="password" id="senha_atual_email" name="senha_atual" autocomplete="current-password" required>
+                <span class="dica">Confirmação necessária para trocar o email de recuperação.</span>
             </div>
             <div class="form-acoes">
                 <button class="btn btn-secundario" type="submit"><?= icone('check', 16) ?> salvar email</button>

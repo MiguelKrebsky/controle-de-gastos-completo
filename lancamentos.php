@@ -26,12 +26,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if ($acao === 'novo' || $acao === 'editar') {
             $id = (int) ($_POST['id'] ?? 0);
             $data = data_iso($_POST['data'] ?? '');
-            $descricao = trim((string) ($_POST['descricao'] ?? ''));
+            $descricao = texto_limitado($_POST['descricao'] ?? '', 180);
             $valor = abs(parse_valor($_POST['valor'] ?? ''));
             $tipo = ($_POST['tipo'] ?? '') === TIPO_RECEITA ? TIPO_RECEITA : TIPO_DESPESA;
             $categoriaId = (int) ($_POST['categoria_id'] ?? 0) ?: null;
             $contaId = (int) ($_POST['conta_id'] ?? 0) ?: null;
-            $observacao = trim((string) ($_POST['observacao'] ?? ''));
+            $observacao = texto_limitado($_POST['observacao'] ?? '', 250);
             $paiId = (int) ($_POST['pai_id'] ?? 0) ?: null;
 
             if ($data === null) {
@@ -168,7 +168,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             }
         }
     } catch (Throwable $ex) {
-        flash($ex->getMessage(), 'erro');
+        error_log('Falha em lancamentos.php: ' . $ex->getMessage());
+        flash($ex instanceof RuntimeException || $ex instanceof InvalidArgumentException ? $ex->getMessage() : 'Não foi possível concluir a operação. Tente novamente.', 'erro');
     }
 
     redirecionar(url_lanc(['p' => null]));

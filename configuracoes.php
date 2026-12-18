@@ -12,6 +12,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             db()->exec('VACUUM');
             flash('Banco otimizado.');
         } elseif ($acao === 'importar') {
+            $usuarioAtual = usuario_logado();
+            if (!$usuarioAtual || !password_verify((string) ($_POST['senha_atual'] ?? ''), (string) $usuarioAtual['senha_hash'])) {
+                throw new RuntimeException('Informe a senha atual para restaurar o banco.');
+            }
             $arquivo = $_FILES['arquivo_db'] ?? null;
             if (!is_array($arquivo) || ($arquivo['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
                 throw new RuntimeException('Escolha um arquivo de banco para importar.');
@@ -65,7 +69,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
     } catch (Throwable $ex) {
         unset($_SESSION['restauro_aviso_usuarios']);
-        flash('Não foi possível concluir a operação: ' . $ex->getMessage(), 'erro');
+        error_log('Falha em configuracoes.php: ' . $ex->getMessage());
+        flash($ex instanceof RuntimeException ? $ex->getMessage() : 'Não foi possível concluir a operação. Tente novamente.', 'erro');
     } finally {
         if ($origemTemporaria !== '' && is_file($origemTemporaria)) {
             @unlink($origemTemporaria);
@@ -153,7 +158,11 @@ require __DIR__ . '/header.php';
         </div>
 
         <div class="flex gap-8" style="flex-wrap:wrap">
-            <a class="btn btn-primario" href="backup.php"><?= icone('baixar', 16) ?> Baixar banco (.db)</a>
+            <form method="post" action="backup.php" class="flex gap-8" style="align-items:center;flex-wrap:wrap">
+                <?= csrf_campo() ?>
+                <input type="password" name="senha_atual" placeholder="Senha atual" autocomplete="current-password" aria-label="Senha atual para baixar o backup" required>
+                <button class="btn btn-primario" type="submit"><?= icone('baixar', 16) ?> Baixar banco (.db)</button>
+            </form>
             <a class="btn btn-secundario" href="exportar.php?mes=todos"><?= icone('arquivo', 16) ?> Exportar tudo em CSV</a>
         </div>
 
@@ -180,6 +189,10 @@ require __DIR__ . '/header.php';
                 <span class="dica">Banco SQLite de até 30 MB. Backups antigos com usuários são aceitos.</span>
             </div>
             <div class="campo">
+                <label for="senha_atual_importar">Senha atual</label>
+                <input type="password" id="senha_atual_importar" name="senha_atual" autocomplete="current-password" required>
+            </div>
+            <div class="campo">
                 <label class="flex gap-8" style="align-items:flex-start">
                     <input type="checkbox" name="confirmar_importacao" value="1" required>
                     <span>Substituir meus lançamentos, contas e categorias atuais.</span>
@@ -191,17 +204,16 @@ require __DIR__ . '/header.php';
         <div class="aviso aviso-atencao mt-14">
             <?= icone('alerta', 18) ?>
             <div>
-                Antes de trocar, o app guarda uma cópia do banco atual com o nome <span class="mono">*.db.pre-importe-...</span>.
-                Esta importação não restaura PDFs: baixe também a pasta <span class="mono"><?= e($caminhoExtratosRel) ?></span> se precisar dos extratos.
+                Antes de trocar, o app guarda uma cópia do banco atual.
+                Esta importação não restaura PDFs de extratos.
             </div>
         </div>
 
         <div class="aviso mt-14">
             <?= icone('arquivo', 18) ?>
             <div>
-                O banco desta conta fica em <span class="mono"><?= e($caminhoBancoRel) ?></span>.
-                Baixe esse arquivo e a pasta <span class="mono"><?= e($caminhoExtratosRel) ?></span>, se quiser os PDFs.
-                Cada usuário tem um banco e uma pasta de extratos próprios.
+                Cada usuário tem um banco e extratos próprios, separados dos demais.
+                Use o botão acima para baixar uma cópia do seu banco.
             </div>
         </div>
     </section>
@@ -255,11 +267,8 @@ require __DIR__ . '/header.php';
         <table class="tabela">
             <tbody>
                 <tr><td class="texto-suave">Versão do Gastos</td><td class="mono"><?= e(APP_VERSAO) ?></td></tr>
-                <tr><td class="texto-suave">PHP</td><td class="mono"><?= e(PHP_VERSION) ?> (<?= e(PHP_INT_SIZE * 8) ?> bits)</td></tr>
-                <tr><td class="texto-suave">sQLite</td><td class="mono"><?= e($sqliteVersao) ?></td></tr>
-                <tr><td class="texto-suave">Banco de dados</td><td class="mono"><?= e($caminhoBancoRel) ?> · <?= e(tamanho_legivel($tamanhoBanco)) ?></td></tr>
-                <tr><td class="texto-suave">Pasta do sistema</td><td class="mono"><?= e(BASE_DIR) ?></td></tr>
-                <tr><td class="texto-suave"><?= app_online() ? 'Espaço livre no servidor' : 'Espaço livre no pendrive' ?></td><td class="mono"><?= $livre !== false ? e(tamanho_legivel((int) $livre)) : 'indisponível' ?></td></tr>
+                <tr><td class="texto-suave">Tamanho do seu banco</td><td class="mono"><?= e(tamanho_legivel($tamanhoBanco)) ?></td></tr>
+                <tr><td class="texto-suave">PDFs de extrato salvos</td><td class="mono"><?= $qtdPdfs ?> · <?= e(tamanho_legivel($tamanhoPdfs)) ?></td></tr>
             </tbody>
         </table>
     </div>

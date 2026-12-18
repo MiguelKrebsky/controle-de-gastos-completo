@@ -4,7 +4,7 @@ Sistema web de controle financeiro pessoal feito em **PHP + SQLite**, sem framew
 
 Esta é a versão de portfólio do projeto. Dados reais, bancos SQLite, chaves de API e backups **não são versionados**.
 
-Versão atual: **1.6.3**.
+Versão atual: **1.8.0**.
 
 ## Funcionalidades
 
@@ -14,16 +14,16 @@ Versão atual: **1.6.3**.
 - **Cartões de crédito** com fechamento, vencimento, limite, faturas automáticas e compras parceladas em até 48x.
 - **Faturas pagas** com correção da conta/data do pagamento ou exclusão do pagamento e reabertura da fatura, sem perder as compras.
 - **Novidades da versão** no topo, ao lado do tema claro/escuro, com o resumo das últimas atualizações e abertura automática no primeiro acesso após cada atualização.
-- **Feedback no rodapé** em destaque para usuários logados, com aviso no primeiro acesso, envio sem pedir nome e leitura pelo painel admin.
+- **Feedback com histórico**: o usuário acompanha suas mensagens, vê quando foram lidas e recebe a resposta do admin dentro do sistema, com aviso de resposta nova.
 - **Ping anti-504** (`ping.php`) para monitor externo manter o PHP acordado no primeiro acesso.
 - **Orçamentos mensais** por categoria e alerta de estouro.
 - **Importação de extratos em PDF** do Santander e Mercado Pago, com prévia editável e detecção de duplicados.
 - **Relatórios anuais** por mês, categoria e conta, com exportação CSV.
 - **Multiusuário**: cada conta tem seu próprio banco SQLite e seus dados ficam isolados.
-- **Autenticação** com senha via `password_hash`, CSRF, regeneração de sessão e recuperação de senha por email.
+- **Autenticação** com senha via `password_hash` (mínimo de 10 caracteres para senhas novas), CSRF, regeneração de sessão, timeout de inatividade, limite de tentativas de login, verificação anti-robô própria (continha gerada no servidor, sem serviço externo) no cadastro, após falhas de login e sempre para o admin, e recuperação de senha por email.
 - **Administração** de contas, bloqueio, encerramento de sessões e exclusão de usuários, sem acesso aos dados financeiros.
 - **Backup e restauração** do banco da conta logada.
-- **Tema claro/escuro** e interface responsiva.
+- **Tema claro/escuro** (com tema sazonal de Natal), interface responsiva, ícones SVG próprios, números tabulares nas tabelas e foco visível para navegação por teclado.
 
 ## Stack
 
@@ -44,7 +44,7 @@ dados/
   usuarios/
     1.db               dados financeiros do usuário 1
     2.db               dados financeiros do usuário 2
-  segredos.php         chaves de email (não versionado)
+  segredos.php         hash do admin e chaves de email (não versionado)
 ```
 
 O `config.php` concentra conexão, schema, migrações automáticas, sessão e helpers. Os módulos de domínio ficam em `lib/`:
@@ -56,6 +56,18 @@ O `config.php` concentra conexão, schema, migrações automáticas, sessão e h
 - `lib/recuperacao.php`: códigos de recuperação de senha.
 - `lib/email.php`: integração com Brevo/Resend.
 - `lib/restauro.php`: validação e restauração de bancos.
+
+## Estrutura do projeto
+
+```text
+*.php            telas e endpoints (painel, lançamentos, cartões, admin...)
+lib/             módulos de domínio (cartões, extrato, gráficos, ícones, email, restauração)
+js/              importação de PDF no navegador
+assets/pdfjs/    PDF.js vendorizado
+style.css        tema claro/escuro e layout responsivo
+app.js           interações da interface
+dados/           bancos e segredos em runtime (não versionado, só o exemplo)
+```
 
 ## Como rodar localmente
 
@@ -77,18 +89,22 @@ copy dados\segredos.exemplo.php dados\segredos.php
 php -r "echo password_hash('uma-senha-forte', PASSWORD_DEFAULT), PHP_EOL;"
 ```
 
-Defina o hash e, se necessário, o caminho do Poppler:
+Antes do primeiro uso, configure o hash da senha do admin — ele nunca fica
+no código. Gere o hash e cole em `admin_hash` dentro de `dados/segredos.php`
+(o arquivo de exemplo já traz o campo), ou defina a variável de ambiente
+`GASTOS_ADMIN_HASH`, que tem prioridade:
 
 ```powershell
-$env:GASTOS_ADMIN_HASH = '$2y$10$...'
-$env:GASTOS_PDFTOTEXT = 'C:\caminho\para\pdftotext.exe'
+$env:GASTOS_ADMIN_HASH = 'COLE_O_HASH_GERADO_AQUI'
 
 php -S 127.0.0.1:8090 router.php
 ```
 
 Abra `http://127.0.0.1:8090`.
 
-O usuário admin é opcional. Sem `GASTOS_ADMIN_HASH`, o app não cria nem altera a conta administrativa. O usuário padrão pode ser alterado com `GASTOS_ADMIN_USUARIO`.
+Sem hash válido configurado, a conta admin não é criada nem promovida e o
+login admin falha de forma segura; o restante do sistema funciona
+normalmente. Trocar o hash configurado rotaciona a senha do admin.
 
 ## Banco de dados
 
@@ -109,7 +125,11 @@ Entre as tabelas principais estão:
 - Sessão com cookie `HttpOnly`, `SameSite=Lax` e `Secure` quando em HTTPS.
 - Regeneração de sessão após login.
 - Separação de dados por usuário em bancos SQLite distintos.
-- Arquivos de dados, bancos, logs e configuração bloqueados pelo `.htaccess`.
+- Arquivos de dados, bancos, logs e configuração bloqueados pelo `.htaccess`, com pastas criadas em 0700 e banco restaurado em 0600.
+- Headers de segurança (CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` e HSTS em HTTPS).
+- Logout via POST com CSRF e parâmetro de retorno do login validado contra páginas internas.
+- Ações sensíveis (trocar email de recuperação, baixar/restaurar backup) exigem a senha atual; ações do admin sobre terceiros exigem a senha do admin e ficam registradas em auditoria.
+- Restauração valida o schema e rejeita bancos com triggers, views ou objetos fora do esperado.
 - Admin sem acesso aos lançamentos financeiros dos usuários.
 
 ## O que este projeto demonstra
@@ -121,6 +141,14 @@ Entre as tabelas principais estão:
 - Integração com arquivos PDF e APIs externas.
 - Preocupação com segurança, backup e recuperação de dados.
 - Interface responsiva construída com HTML, CSS e JavaScript puros.
+
+## Roadmap
+
+- MFA/TOTP para a conta admin.
+- Verificação do novo email por código ao trocar o email de recuperação.
+- Mover a pasta de dados para fora da raiz web com caminho configurável.
+- Cota de disco por usuário e expiração de PDFs de extrato.
+- CSP estrita sem `unsafe-inline`, com scripts/estilos em arquivos com nonce.
 
 ## Licença
 

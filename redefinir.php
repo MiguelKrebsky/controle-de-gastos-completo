@@ -9,7 +9,7 @@ if (!empty($_SESSION['usuario_id'])) {
 
 $erro = '';
 $mensagemFlash = flash();
-$email = strtolower(trim((string) ($_POST['email'] ?? $_GET['email'] ?? '')));
+$email = strtolower(trim((string) ($_POST['email'] ?? $_SESSION['recuperacao_email'] ?? $_GET['email'] ?? '')));
 $codigo = '';
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
@@ -23,8 +23,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $erro = 'Informe um email válido.';
     } elseif (!preg_match('/^\d{6}$/', $codigo)) {
         $erro = 'O código precisa ter 6 dígitos.';
-    } elseif (mb_strlen($senha) < 6) {
-        $erro = 'A nova senha precisa ter pelo menos 6 caracteres.';
+    } elseif (mb_strlen($senha) < SENHA_MINIMA) {
+        $erro = 'A nova senha precisa ter pelo menos ' . SENHA_MINIMA . ' caracteres.';
     } elseif ($senha !== $confirmar) {
         $erro = 'As senhas não conferem.';
     } else {
@@ -82,11 +82,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             </div>
             <div class="campo">
                 <label for="senha">Nova senha</label>
-                <input type="password" id="senha" name="senha" minlength="6" autocomplete="new-password" required>
+                <input type="password" id="senha" name="senha" minlength="10" autocomplete="new-password" required>
             </div>
             <div class="campo">
                 <label for="confirmar_senha">Confirmar nova senha</label>
-                <input type="password" id="confirmar_senha" name="confirmar_senha" minlength="6" autocomplete="new-password" required>
+                <input type="password" id="confirmar_senha" name="confirmar_senha" minlength="10" autocomplete="new-password" required>
             </div>
             <button class="btn btn-primario" type="submit">Salvar nova senha</button>
         </form>

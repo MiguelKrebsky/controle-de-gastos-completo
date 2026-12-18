@@ -28,10 +28,14 @@ function admin_remover_pasta(string $dir): void
 function admin_remover_arquivos_usuario(int $id): void
 {
     $base = usuario_db_path($id);
-    foreach ([$base, $base . '-wal', $base . '-shm', $base . '-journal'] as $arquivo) {
+    foreach (glob($base . '*') ?: [] as $arquivo) {
         if (is_file($arquivo)) {
             @unlink($arquivo);
         }
+    }
+    $lock = USUARIOS_DIR . DIRECTORY_SEPARATOR . $id . '.restauro.lock';
+    if (is_file($lock)) {
+        @unlink($lock);
     }
     admin_remover_pasta(USUARIOS_DIR . DIRECTORY_SEPARATOR . $id);
 }
@@ -82,6 +86,11 @@ function admin_data_hora(?string $valor): string
     return $ts === false ? $valor : date('d/m/Y H:i', $ts);
 }
 
+function admin_feedback_data_hora(?string $valor): string
+{
+    return data_hora_utc_para_local($valor);
+}
+
 $erro = '';
 $u = usuario_logado();
 
@@ -90,6 +99,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $acao = (string) ($_POST['acao'] ?? '');
 
     if ($acao === 'otimizar') {
+        auditoria_admin('otimizar_bancos');
         $resultado = admin_otimizar_bancos();
         if ($resultado['falhas']) {
             flash('Otimização concluída em ' . $resultado['ok'] . ' banco(s). Falhou em: ' . implode(', ', $resultado['falhas']) . '.', 'erro');
@@ -99,16 +109,35 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         redirecionar('admin.php');
     }
 
-    if ($acao === 'feedback_lido' || $acao === 'feedback_excluir') {
+    if ($acao === 'feedback_lido' || $acao === 'feedback_excluir' || $acao === 'feedback_responder') {
         $feedbackId = (int) ($_POST['feedback_id'] ?? 0);
         if ($feedbackId > 0) {
             if ($acao === 'feedback_lido') {
-                $stmt = auth_db()->prepare("UPDATE feedback SET lido_em = COALESCE(lido_em, datetime('now','localtime')) WHERE id = ?");
-                $stmt->execute([$feedbackId]);
+                $stmt = auth_db()->prepare('UPDATE feedback SET lido_em = COALESCE(lido_em, ?) WHERE id = ?');
+                $stmt->execute([agora_utc(), $feedbackId]);
+                auditoria_admin('feedback_lido', $feedbackId);
                 flash('Feedback marcado como lido.');
+            } elseif ($acao === 'feedback_responder') {
+                $resposta = trim((string) ($_POST['resposta'] ?? ''));
+                if ($resposta === '') {
+                    flash('Escreva uma resposta antes de enviar.', 'erro');
+                } elseif (strlen($resposta) > 2000) {
+                    flash('A resposta pode ter no máximo 2000 caracteres.', 'erro');
+                } else {
+                    $agora = agora_utc();
+                    $stmt = auth_db()->prepare("UPDATE feedback
+                        SET resposta = ?,
+                            respondido_em = ?,
+                            resposta_lida_em = NULL,
+                            lido_em = COALESCE(lido_em, ?)
+                        WHERE id = ?");
+                    $stmt->execute([$resposta, $agora, $agora, $feedbackId]);
+                    flash('Resposta enviada ao usuário.');
+                }
             } else {
                 $stmt = auth_db()->prepare('DELETE FROM feedback WHERE id = ?');
                 $stmt->execute([$feedbackId]);
+                auditoria_admin('feedback_excluir', $feedbackId);
                 flash('Feedback excluído.');
             }
         }
@@ -128,7 +157,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             || strtolower((string) $alvo['usuario']) === 'miguel'
             || (int) ($alvo['is_admin'] ?? 0) === 1;
 
-        if ($acao === 'email') {
+        $senhaAdminOk = password_verify((string) ($_POST['senha_admin'] ?? ''), (string) ($u['senha_hash'] ?? ''));
+        if (in_array($acao, ['email', 'bloquear', 'excluir'], true) && !$senhaAdminOk) {
+            $erro = 'Informe a sua senha de admin para confirmar esta ação.';
+        } elseif ($acao === 'email') {
             $emailNovo = strtolower(trim((string) ($_POST['email'] ?? '')));
             if ($emailNovo === '' || strlen($emailNovo) > 254 || filter_var($emailNovo, FILTER_VALIDATE_EMAIL) === false) {
                 $erro = 'Informe um email válido.';
@@ -142,6 +174,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 } else {
                     $stmt = auth_db()->prepare('UPDATE usuarios SET email = ? WHERE id = ?');
                     $stmt->execute([$emailNovo, $alvoId]);
+                    auditoria_admin('email', $alvoId, (string) $alvo['usuario']);
                     flash('Email de ' . $alvo['usuario'] . ' atualizado.');
                     redirecionar('admin.php');
                 }
@@ -151,22 +184,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         } elseif ($acao === 'bloquear') {
             $stmt = auth_db()->prepare('UPDATE usuarios SET bloqueado = 1, credencial_versao = credencial_versao + 1 WHERE id = ?');
             $stmt->execute([$alvoId]);
+            auditoria_admin('bloquear', $alvoId, (string) $alvo['usuario']);
             flash('Usuário bloqueado e sessão encerrada.');
             redirecionar('admin.php');
         } elseif ($acao === 'desbloquear') {
             $stmt = auth_db()->prepare('UPDATE usuarios SET bloqueado = 0 WHERE id = ?');
             $stmt->execute([$alvoId]);
+            auditoria_admin('desbloquear', $alvoId, (string) $alvo['usuario']);
             flash('Usuário desbloqueado.');
             redirecionar('admin.php');
         } elseif ($acao === 'derrubar') {
             $stmt = auth_db()->prepare('UPDATE usuarios SET credencial_versao = credencial_versao + 1 WHERE id = ?');
             $stmt->execute([$alvoId]);
+            auditoria_admin('derrubar', $alvoId, (string) $alvo['usuario']);
             flash('Sessões do usuário encerradas.');
             redirecionar('admin.php');
         } elseif ($acao === 'excluir') {
             $stmt = auth_db()->prepare('DELETE FROM usuarios WHERE id = ?');
             $stmt->execute([$alvoId]);
             admin_remover_arquivos_usuario($alvoId);
+            auditoria_admin('excluir', $alvoId, (string) $alvo['usuario']);
             flash('Usuário e dados excluídos.');
             redirecionar('admin.php');
         } else {
@@ -243,6 +280,7 @@ require __DIR__ . '/header.php';
                                 <input type="hidden" name="id" value="<?= (int) $item['id'] ?>">
                                 <input type="hidden" name="acao" value="email">
                                 <input type="email" name="email" value="<?= e($item['email'] ?? '') ?>" placeholder="email@exemplo.com" aria-label="Email de <?= e($item['usuario']) ?>">
+                                <input type="password" name="senha_admin" placeholder="Sua senha de admin" autocomplete="current-password" aria-label="Senha do admin para salvar o email" required>
                                 <button class="btn btn-fantasma btn-pequeno" type="submit">Salvar</button>
                             </form>
                         </td>
@@ -266,6 +304,7 @@ require __DIR__ . '/header.php';
                                     <?= csrf_campo() ?>
                                     <input type="hidden" name="id" value="<?= (int) $item['id'] ?>">
                                     <input type="hidden" name="acao" value="<?= $bloqueado ? 'desbloquear' : 'bloquear' ?>">
+                                    <?php if (!$bloqueado): ?><input type="password" name="senha_admin" placeholder="Senha do admin" autocomplete="current-password" aria-label="Senha do admin para bloquear" required><?php endif; ?>
                                     <button class="btn btn-fantasma" type="submit"><?= $bloqueado ? 'Desbloquear' : 'Bloquear' ?></button>
                                 </form>
                                 <form method="post" style="display:inline">
@@ -278,6 +317,7 @@ require __DIR__ . '/header.php';
                                     <?= csrf_campo() ?>
                                     <input type="hidden" name="id" value="<?= (int) $item['id'] ?>">
                                     <input type="hidden" name="acao" value="excluir">
+                                    <input type="password" name="senha_admin" placeholder="Senha do admin" autocomplete="current-password" aria-label="Senha do admin para excluir" required>
                                     <button class="btn btn-perigo" type="submit" data-confirmar="Excluir <?= e($item['usuario']) ?> e apagar todos os dados?">Excluir</button>
                                 </form>
                             <?php endif; ?>
@@ -307,6 +347,7 @@ require __DIR__ . '/header.php';
                     <tr>
                         <th>Usuário</th>
                         <th>Mensagem</th>
+                        <th>Resposta</th>
                         <th>Página</th>
                         <th>Recebido em</th>
                         <th class="col-acoes feedback-acoes">Ações</th>
@@ -322,8 +363,30 @@ require __DIR__ . '/header.php';
                             <td class="col-desc">
                                 <div class="feedback-mensagem"><?= e($item['mensagem']) ?></div>
                             </td>
+                            <td class="col-desc">
+                                <?php if (!empty($item['resposta'])): ?>
+                                    <div class="feedback-resposta feedback-resposta-admin">
+                                        <div class="feedback-resposta-topo">
+                                            <strong>Enviada em <?= e(admin_feedback_data_hora($item['respondido_em'] ?? null)) ?></strong>
+                                            <?php if (empty($item['resposta_lida_em'])): ?><span class="badge badge-amarelo">não vista</span><?php endif; ?>
+                                        </div>
+                                        <div class="feedback-mensagem"><?= e($item['resposta']) ?></div>
+                                    </div>
+                                <?php endif; ?>
+                                <form method="post" class="feedback-responder">
+                                    <?= csrf_campo() ?>
+                                    <input type="hidden" name="feedback_id" value="<?= (int) $item['id'] ?>">
+                                    <input type="hidden" name="acao" value="feedback_responder">
+                                    <label class="dica" for="resposta-<?= (int) $item['id'] ?>">
+                                        <?= !empty($item['resposta']) ? 'Atualizar resposta' : 'Responder' ?>
+                                    </label>
+                                    <textarea id="resposta-<?= (int) $item['id'] ?>" name="resposta" rows="2" maxlength="2000"
+                                              placeholder="Escreva a resposta para o usuário..."><?= e($item['resposta'] ?? '') ?></textarea>
+                                    <button class="btn btn-fantasma btn-pequeno" type="submit">Enviar resposta</button>
+                                </form>
+                            </td>
                             <td class="dica"><?= e($item['pagina'] ?? '—') ?></td>
-                            <td class="col-data"><?= e(admin_data_hora($item['criado_em'] ?? null)) ?></td>
+                            <td class="col-data"><?= e(admin_feedback_data_hora($item['criado_em'] ?? null)) ?></td>
                             <td class="col-acoes feedback-acoes">
                                 <?php if (empty($item['lido_em'])): ?>
                                     <form method="post" style="display:inline">

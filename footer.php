@@ -19,6 +19,20 @@
     </div>
     <div class="modal-novidades-corpo">
         <article class="novidade">
+            <span class="novidade-versao">1.8.0</span>
+            <div>
+                <h3>Verificação anti-robô e conta mais protegida</h3>
+                <p>O cadastro e os acessos suspeitos agora pedem uma continha simples para confirmar que é você, não um robô. Também reforçamos a proteção da sua conta: limite de tentativas de login e confirmação com a senha atual para trocar o email de recuperação, baixar backup e restaurar dados, além de melhorias gerais de segurança, estabilidade e um polimento visual com leitura mais confortável.</p>
+            </div>
+        </article>
+        <article class="novidade">
+            <span class="novidade-versao">1.7.0</span>
+            <div>
+                <h3>Histórico e respostas de feedback</h3>
+                <p>Agora suas mensagens ficam salvas no seu histórico. O admin pode responder, você vê o status lido e recebe um aviso quando houver resposta nova. Também é possível excluir mensagens do seu histórico.</p>
+            </div>
+        </article>
+        <article class="novidade">
             <span class="novidade-versao">1.6.3</span>
             <div>
                 <h3>Feedback no rodapé</h3>
@@ -41,7 +55,7 @@
         </article>
     </div>
     <div class="modal-novidades-rodape">
-        <span>Atualizado em 10/12/2026</span>
+        <span>Atualizado em 17/12/2026</span>
         <button class="btn btn-primario" type="button" data-fechar-novidades>Entendi</button>
     </div>
 </dialog>
@@ -59,7 +73,7 @@
             <span class="novidade-versao">Dica</span>
             <div>
                 <h3>Envie sua sugestão</h3>
-                <p>Encontrou um problema ou tem uma ideia? Use o link Feedback no rodapé. Você pode escrever em poucos minutos e o admin recebe direto no sistema.</p>
+                <p>Encontrou um problema ou tem uma ideia? Use o link Feedback no rodapé. Escreva em poucos minutos e acompanhe o histórico, o status e as respostas do admin na mesma página.</p>
             </div>
         </article>
     </div>

@@ -23,10 +23,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
             $generica = 'Se este email estiver cadastrado, enviamos um código de recuperação. Ele expira em 10 minutos. Clique em “Digitar código recebido” abaixo.';
 
-        if (recuperacao_tentativas_ip($ip) >= 3) {
+        $usuarioLimite = usuario_por_email($email);
+        if (recuperacao_tentativas_ip($ip) >= 3 || ($usuarioLimite && recuperacao_tentativas_usuario((int) $usuarioLimite['id']) >= 3)) {
             $mensagem = $generica;
         } else {
-            $usuario = usuario_por_email($email);
+            $usuario = $usuarioLimite;
             if ($usuario) {
                 try {
                     $codigo = recuperacao_criar((int) $usuario['id'], $ip);
@@ -45,8 +46,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 }
             }
             if ($erro === '') {
+                $_SESSION['recuperacao_email'] = $email;
                 flash($generica);
-                redirecionar('redefinir.php?email=' . urlencode($email));
+                redirecionar('redefinir.php');
             }
         }
     }
@@ -78,7 +80,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 <?= icone('check', 18) ?><span><?= e($mensagem) ?></span>
             </div>
             <?php if ($email !== ''): ?>
-                <p style="margin-bottom:18px"><a class="btn btn-primario" href="redefinir.php?email=<?= e(urlencode($email)) ?>">Digitar código recebido</a></p>
+                <p style="margin-bottom:18px"><a class="btn btn-primario" href="redefinir.php">Digitar código recebido</a></p>
             <?php endif; ?>
         <?php endif; ?>
 

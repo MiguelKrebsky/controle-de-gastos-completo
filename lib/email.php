@@ -6,6 +6,11 @@ function segredos_carregar(): array
     if ($segredos !== null) {
         return $segredos;
     }
+    if (isset($GLOBALS['gastos_segredos']) && is_array($GLOBALS['gastos_segredos'])) {
+        // config.php já carregou dados/segredos.php (hash do admin).
+        $segredos = $GLOBALS['gastos_segredos'];
+        return $segredos;
+    }
     $segredos = [];
     if (is_file(SEGREDOS_PATH)) {
         $carregado = require SEGREDOS_PATH;

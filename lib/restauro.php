@@ -44,7 +44,34 @@ function restauro_validar(string $caminho): array
             return $falha('O banco está corrompido ou incompleto.');
         }
 
+        $objetos = $pdo->query("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'")->fetchAll();
+        foreach ($objetos as $objeto) {
+            if (in_array((string) $objeto['type'], ['trigger', 'view'], true)) {
+                return $falha('O banco contém objetos não permitidos (gatilhos ou visões).');
+            }
+        }
         $tabelas = array_map('strval', $pdo->query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")->fetchAll(PDO::FETCH_COLUMN));
+        $permitidas = ['contas', 'categorias', 'importacoes', 'compras_cartao', 'lancamentos', 'faturas_cartao', 'orcamentos', 'configuracoes', 'usuarios'];
+        $extras = array_values(array_diff($tabelas, $permitidas));
+        if ($extras) {
+            return $falha('O banco contém tabelas não reconhecidas.');
+        }
+        $indicesPermitidos = ['idx_compras_cartao', 'idx_lanc_data', 'idx_lanc_tipo', 'idx_lanc_categoria', 'idx_lanc_conta', 'idx_lanc_pai', 'idx_lanc_cartao', 'idx_lanc_fatura', 'idx_lanc_compra', 'idx_faturas_cartao', 'idx_faturas_status'];
+        foreach ($objetos as $objeto) {
+            if ((string) $objeto['type'] === 'index' && !in_array((string) $objeto['name'], $indicesPermitidos, true)) {
+                return $falha('O banco contém índices não reconhecidos.');
+            }
+        }
+        foreach ($permitidas as $tabela) {
+            if (!in_array($tabela, $tabelas, true)) {
+                continue;
+            }
+            foreach ($pdo->query('PRAGMA table_xinfo(' . $tabela . ')')->fetchAll() as $coluna) {
+                if ((int) ($coluna['hidden'] ?? 0) >= 2) {
+                    return $falha('O banco contém colunas geradas não permitidas.');
+                }
+            }
+        }
         $obrigatorias = ['contas', 'categorias', 'importacoes', 'lancamentos', 'orcamentos', 'configuracoes'];
         $faltando = array_values(array_diff($obrigatorias, $tabelas));
         if ($faltando) {
@@ -120,7 +147,7 @@ function restauro_instalar(string $origem, int $usuarioId): string
     $marca = date('Ymd-His') . '-' . bin2hex(random_bytes(3));
     $seguro = USUARIOS_DIR . DIRECTORY_SEPARATOR . $usuarioId . '.db.pre-importe-' . $marca . '.db';
     $anterior = USUARIOS_DIR . DIRECTORY_SEPARATOR . $usuarioId . '.db.anterior-' . $marca;
-    $modo = is_file($destino) ? (int) (@fileperms($destino) & 0777) : 0666;
+    $modo = 0600;
 
     try {
         if (is_file($destino)) {
@@ -150,6 +177,12 @@ function restauro_instalar(string $origem, int $usuarioId): string
         }
         if (is_file($anterior)) {
             @unlink($anterior);
+        }
+        // Retencao: manter so a copia pre-importacao mais recente.
+        foreach (glob(USUARIOS_DIR . DIRECTORY_SEPARATOR . $usuarioId . '.db.pre-importe-*.db') ?: [] as $copiaAntiga) {
+            if ($copiaAntiga !== $seguro && is_file($copiaAntiga)) {
+                @unlink($copiaAntiga);
+            }
         }
 
         return $seguro;

@@ -12,7 +12,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     try {
         if ($acao === 'nova' || $acao === 'editar') {
             $id = (int) ($_POST['id'] ?? 0);
-            $nome = trim((string) ($_POST['nome'] ?? ''));
+            $nome = texto_limitado($_POST['nome'] ?? '', 60);
             $tipo = ($_POST['tipo'] ?? '') === TIPO_RECEITA ? TIPO_RECEITA : TIPO_DESPESA;
             $cor = (string) ($_POST['cor'] ?? '#64748b');
             $ativo = isset($_POST['ativo']) ? 1 : 0;
@@ -66,8 +66,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             }
         }
     } catch (Throwable $ex) {
-        $mensagem = $ex->getMessage();
-        if (str_contains($mensagem, 'UNIQUE')) {
+        error_log('Falha em categorias.php: ' . $ex->getMessage());
+        $mensagem = $ex instanceof RuntimeException || $ex instanceof InvalidArgumentException ? $ex->getMessage() : 'Não foi possível concluir a operação. Tente novamente.';
+        if (str_contains($ex->getMessage(), 'UNIQUE')) {
             $mensagem = 'Já existe uma categoria com esse nome e tipo.';
         }
         flash($mensagem, 'erro');

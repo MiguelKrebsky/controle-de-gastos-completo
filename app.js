@@ -14,6 +14,29 @@
         });
     }
 
+    /* Tema de Natal ------------------------------------------------------- */
+    var btnNatal = document.getElementById('btn-natal');
+    if (btnNatal) {
+        var atualizarNatal = function () {
+            var ativo = raiz.dataset.natal === '1';
+            btnNatal.setAttribute('aria-pressed', ativo ? 'true' : 'false');
+            btnNatal.title = ativo ? 'Desativar tema de Natal' : 'Ativar tema de Natal';
+        };
+
+        atualizarNatal();
+
+        btnNatal.addEventListener('click', function () {
+            var ativo = raiz.dataset.natal === '1';
+            if (ativo) {
+                raiz.removeAttribute('data-natal');
+            } else {
+                raiz.dataset.natal = '1';
+            }
+            try { localStorage.setItem('gastos-natal', ativo ? '0' : '1'); } catch (e) {}
+            atualizarNatal();
+        });
+    }
+
     /* Novidades da versao + aviso de feedback ----------------------------- */
     var btnNovidades = document.getElementById('btn-novidades');
     var modalNovidades = document.getElementById('novidades-modal');
@@ -28,15 +51,15 @@
     } catch (e) {}
 
     function abrirFeedbackAviso() {
-        if (!modalFeedbackAviso || feedbackAvisoVisto) return;
+        if (!modalFeedbackAviso || feedbackAvisoVisto) return false;
         if (window.location.pathname.indexOf('feedback.php') !== -1) {
             feedbackAvisoVisto = true;
             try { localStorage.setItem(chaveFeedbackAviso, '1'); } catch (e) {}
-            return;
+            return false;
         }
         if (modalNovidades && modalNovidades.open) {
             window.setTimeout(abrirFeedbackAviso, 500);
-            return;
+            return true;
         }
         if (typeof modalFeedbackAviso.showModal === 'function') {
             if (!modalFeedbackAviso.open) modalFeedbackAviso.showModal();
@@ -45,6 +68,7 @@
         }
         feedbackAvisoVisto = true;
         try { localStorage.setItem(chaveFeedbackAviso, '1'); } catch (e) {}
+        return true;
     }
 
     function fecharFeedbackAviso() {

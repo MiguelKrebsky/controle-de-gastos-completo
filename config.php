@@ -18,23 +18,90 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
 }
 
+if (PHP_SAPI !== 'cli' && !headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: same-origin');
+    header('X-Frame-Options: DENY');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()');
+    // CSP compativel com os scripts/estilos inline atuais (tema e flash);
+    // o ganho principal aqui e frame-ancestors/base-uri/form-action.
+    header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
+}
+
 define('APP_NOME', 'Gastos');
 define('APP_SUBTITULO', 'Controle mensal do seu dinheiro');
-define('APP_VERSAO', '1.6.3');
+define('APP_VERSAO', '1.8.0');
+define('SENHA_MINIMA', 10);
+define('SESSAO_INATIVIDADE_SEGUNDOS', 2 * 60 * 60);
 define('SCHEMA_VERSAO', 4);
-define('AUTH_SCHEMA_VERSAO', 5);
+define('AUTH_SCHEMA_VERSAO', 6);
 define('BASE_DIR', __DIR__);
 define('DADOS_DIR', __DIR__ . DIRECTORY_SEPARATOR . 'dados');
 define('AUTH_DB_PATH', DADOS_DIR . DIRECTORY_SEPARATOR . 'auth.db');
 define('USUARIOS_DIR', DADOS_DIR . DIRECTORY_SEPARATOR . 'usuarios');
 define('LEGACY_DB_PATH', DADOS_DIR . DIRECTORY_SEPARATOR . 'gastos.db');
 define('SEGREDOS_PATH', DADOS_DIR . DIRECTORY_SEPARATOR . 'segredos.php');
-define('ADMIN_USUARIO', getenv('GASTOS_ADMIN_USUARIO') ?: 'admin');
-define('ADMIN_SENHA_HASH', (string) (getenv('GASTOS_ADMIN_HASH') ?: ''));
+define('ADMIN_USUARIO', 'admin');
+
+/**
+ * Hash da senha do admin: NUNCA fica no código versionado.
+ * Ordem de leitura:
+ *   1. variável de ambiente GASTOS_ADMIN_HASH;
+ *   2. constante GASTOS_ADMIN_HASH definida em dados/segredos.php;
+ *   3. chave 'admin_hash' do array retornado por dados/segredos.php.
+ * Sem hash válido configurado, a conta admin não é criada nem promovida
+ * (login admin falha de forma segura numa instalação nova).
+ */
+function admin_senha_hash_configurado(): string
+{
+    static $hash = null;
+    if ($hash !== null) {
+        return $hash;
+    }
+    $hash = '';
+
+    $ambiente = getenv('GASTOS_ADMIN_HASH');
+    if (is_string($ambiente) && trim($ambiente) !== '') {
+        $hash = trim($ambiente);
+        return $hash;
+    }
+
+    if (is_file(SEGREDOS_PATH)) {
+        $carregado = require SEGREDOS_PATH;
+        if (is_array($carregado)) {
+            // Reaproveitado por lib/email.php (segredos_carregar) para não
+            // incluir o arquivo duas vezes.
+            $GLOBALS['gastos_segredos'] = $carregado;
+            $doArray = trim((string) ($carregado['admin_hash'] ?? $carregado['gastos_admin_hash'] ?? ''));
+            if ($doArray !== '') {
+                $hash = $doArray;
+                return $hash;
+            }
+        }
+        if (defined('GASTOS_ADMIN_HASH')) {
+            $daConstante = trim((string) constant('GASTOS_ADMIN_HASH'));
+            if ($daConstante !== '') {
+                $hash = $daConstante;
+            }
+        }
+    }
+
+    return $hash;
+}
+
+function admin_hash_valido(string $hash): bool
+{
+    return $hash !== '' && (password_get_info($hash)['algo'] ?? null) !== null;
+}
+
+define('ADMIN_SENHA_HASH', admin_senha_hash_configurado());
 define('EMAIL_API_URL', 'https://api.resend.com/emails');
 define('BREVO_API_URL', 'https://api.brevo.com/v3/smtp/email');
 define('MAX_BACKUP_BYTES', 30 * 1024 * 1024);
-define('PDFTOTEXT', getenv('GASTOS_PDFTOTEXT') ?: __DIR__ . DIRECTORY_SEPARATOR . 'ferramentas' . DIRECTORY_SEPARATOR . 'poppler' . DIRECTORY_SEPARATOR . 'pdftotext.exe');
+define('PDFTOTEXT', __DIR__ . DIRECTORY_SEPARATOR . 'ferramentas' . DIRECTORY_SEPARATOR . 'poppler' . DIRECTORY_SEPARATOR . 'pdftotext.exe');
 
 define('TIPO_RECEITA', 'receita');
 define('TIPO_DESPESA', 'despesa');
@@ -51,10 +118,10 @@ function app_online(): bool
 function garantir_dados(): void
 {
     if (!is_dir(DADOS_DIR)) {
-        @mkdir(DADOS_DIR, 0777, true);
+        @mkdir(DADOS_DIR, 0700, true);
     }
     if (!is_dir(USUARIOS_DIR)) {
-        @mkdir(USUARIOS_DIR, 0777, true);
+        @mkdir(USUARIOS_DIR, 0700, true);
     }
 }
 
@@ -91,6 +158,7 @@ function auth_db(): PDO
     garantir_dados();
     migrar_banco_legado();
     $pdo = abrir_sqlite(AUTH_DB_PATH);
+    garantir_tabelas_seguranca($pdo);
     $versao = (int) $pdo->query('PRAGMA user_version')->fetchColumn();
     if ($versao < AUTH_SCHEMA_VERSAO) {
         $pdo->exec('CREATE TABLE IF NOT EXISTS usuarios (
@@ -156,30 +224,67 @@ function garantir_auth_schema(PDO $auth): void
         usuario TEXT NOT NULL,
         mensagem TEXT NOT NULL,
         pagina TEXT,
-        criado_em TEXT NOT NULL DEFAULT (datetime(\'now\',\'localtime\')),
-        lido_em TEXT
+        criado_em TEXT NOT NULL DEFAULT (strftime(\'%Y-%m-%d %H:%M:%S\',\'now\')),
+        lido_em TEXT,
+        resposta TEXT,
+        respondido_em TEXT,
+        resposta_lida_em TEXT
     )');
+    $colunasFeedback = array_map('strval', array_column($auth->query('PRAGMA table_info(feedback)')->fetchAll(PDO::FETCH_ASSOC), 'name'));
+    if (!in_array('resposta', $colunasFeedback, true)) {
+        $auth->exec('ALTER TABLE feedback ADD COLUMN resposta TEXT');
+    }
+    if (!in_array('respondido_em', $colunasFeedback, true)) {
+        $auth->exec('ALTER TABLE feedback ADD COLUMN respondido_em TEXT');
+    }
+    if (!in_array('resposta_lida_em', $colunasFeedback, true)) {
+        $auth->exec('ALTER TABLE feedback ADD COLUMN resposta_lida_em TEXT');
+    }
     $auth->exec('CREATE INDEX IF NOT EXISTS idx_feedback_criado ON feedback(criado_em, id)');
     $auth->exec('CREATE INDEX IF NOT EXISTS idx_feedback_lido ON feedback(lido_em)');
+    $auth->exec('CREATE INDEX IF NOT EXISTS idx_feedback_usuario ON feedback(usuario_id, criado_em, id)');
+    $auth->exec('CREATE INDEX IF NOT EXISTS idx_feedback_resposta ON feedback(usuario_id, respondido_em, resposta_lida_em)');
     garantir_admin($auth);
+}
+
+function feedback_respostas_pendentes(int $usuarioId): int
+{
+    if ($usuarioId <= 0) {
+        return 0;
+    }
+    try {
+        $stmt = auth_db()->prepare("SELECT COUNT(*) FROM feedback WHERE usuario_id = ? AND resposta IS NOT NULL AND TRIM(resposta) <> '' AND resposta_lida_em IS NULL");
+        $stmt->execute([$usuarioId]);
+        return (int) $stmt->fetchColumn();
+    } catch (Throwable $ex) {
+        return 0;
+    }
 }
 
 function garantir_admin(PDO $auth): void
 {
-    if (ADMIN_SENHA_HASH === '') {
-        return;
-    }
-
-    $stmt = $auth->prepare('sELECT id, is_admin FROM usuarios WHERE usuario = ?');
+    $stmt = $auth->prepare('SELECT id, is_admin, senha_hash FROM usuarios WHERE usuario = ?');
     $stmt->execute([ADMIN_USUARIO]);
     $admin = $stmt->fetch();
     $stmt->closeCursor();
+
+    if (!admin_hash_valido(ADMIN_SENHA_HASH)) {
+        // Sem hash configurado (ambiente/segredos): não cria nem promove
+        // admin. Numa instalação nova o login admin simplesmente falha;
+        // uma conta admin já existente no banco não é alterada.
+        return;
+    }
 
     if (!$admin) {
         $stmt = $auth->prepare('INSERT INTO usuarios (usuario, senha_hash, email, is_admin, bloqueado, credencial_versao) VALUES (?, ?, NULL, 1, 0, 0)');
         $stmt->execute([ADMIN_USUARIO, ADMIN_SENHA_HASH]);
     } elseif ((int) $admin['is_admin'] !== 1) {
-        $stmt = $auth->prepare('UPDATE usuarios SET senha_hash = ?, is_admin = 1, bloqueado = 0, credencial_versao = credencial_versao + 1 WHERE id = ?');
+        $stmt = $auth->prepare('UPDATE usuarios SET senha_hash = ?, email = NULL, is_admin = 1, bloqueado = 0, credencial_versao = credencial_versao + 1 WHERE id = ?');
+        $stmt->execute([ADMIN_SENHA_HASH, (int) $admin['id']]);
+    } elseif (!hash_equals((string) ($admin['senha_hash'] ?? ''), ADMIN_SENHA_HASH)) {
+        // Hash configurado difere do banco: sincroniza (rotação de senha
+        // do admin trocando o valor em segredos/ambiente).
+        $stmt = $auth->prepare('UPDATE usuarios SET senha_hash = ?, credencial_versao = credencial_versao + 1 WHERE id = ?');
         $stmt->execute([ADMIN_SENHA_HASH, (int) $admin['id']]);
     }
 
@@ -299,7 +404,7 @@ function migrar_banco_legado(): void
             $extratosNovos = $pastaUsuario . DIRECTORY_SEPARATOR . 'extratos';
             if (is_dir($extratosAntigos) && !is_dir($extratosNovos)) {
                 if (!is_dir($pastaUsuario)) {
-                    @mkdir($pastaUsuario, 0777, true);
+                    @mkdir($pastaUsuario, 0700, true);
                 }
                 @rename($extratosAntigos, $extratosNovos);
             }
@@ -345,6 +450,9 @@ function db(): PDO
 
 function criar_usuario(string $usuario, string $senha, ?string $email = null): int
 {
+    if (nome_reservado($usuario)) {
+        throw new InvalidArgumentException('Este nome de usuário é reservado.');
+    }
     $auth = auth_db();
     $email = $email === null ? null : strtolower(trim($email));
     if ($email !== null && $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
@@ -362,6 +470,234 @@ function criar_usuario(string $usuario, string $senha, ?string $email = null): i
     $usuarioDb = null;
 
     return $usuarioId;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Seguranca: nomes reservados, rate limit, captcha, auditoria         */
+/* ------------------------------------------------------------------ */
+
+function ip_cliente(): string
+{
+    // So REMOTE_ADDR: X-Forwarded-For e falsificavel sem proxy confiavel.
+    return substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+}
+
+function garantir_tabelas_seguranca(PDO $auth): void
+{
+    static $pronto = false;
+    if ($pronto) {
+        return;
+    }
+    $pronto = true;
+    try {
+        $auth->exec('CREATE TABLE IF NOT EXISTS tentativas_login (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ip TEXT NOT NULL,
+            usuario TEXT NOT NULL,
+            sucesso INTEGER NOT NULL DEFAULT 0,
+            criado_em TEXT NOT NULL DEFAULT (datetime(\'now\',\'localtime\'))
+        )');
+        $auth->exec('CREATE INDEX IF NOT EXISTS idx_tentativas_login ON tentativas_login(ip, usuario, criado_em)');
+        $auth->exec('CREATE TABLE IF NOT EXISTS eventos_limite (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            chave TEXT NOT NULL,
+            ip TEXT,
+            usuario_id INTEGER,
+            criado_em TEXT NOT NULL DEFAULT (datetime(\'now\',\'localtime\'))
+        )');
+        $auth->exec('CREATE INDEX IF NOT EXISTS idx_eventos_limite ON eventos_limite(chave, ip, usuario_id, criado_em)');
+        $auth->exec('CREATE TABLE IF NOT EXISTS auditoria_admin (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            admin_id INTEGER,
+            admin_usuario TEXT,
+            acao TEXT NOT NULL,
+            alvo_id INTEGER,
+            alvo_usuario TEXT,
+            ip TEXT,
+            criado_em TEXT NOT NULL DEFAULT (datetime(\'now\',\'localtime\'))
+        )');
+        $auth->exec('CREATE INDEX IF NOT EXISTS idx_auditoria_admin ON auditoria_admin(criado_em, id)');
+    } catch (Throwable $ex) {
+        error_log('Falha ao garantir tabelas de seguranca: ' . $ex->getMessage());
+    }
+}
+
+function nome_reservado(string $usuario): bool
+{
+    $normalizado = preg_replace('/[^a-z0-9]/', '', strtolower(trim($usuario))) ?? '';
+    if ($normalizado === '') {
+        return true;
+    }
+    $reservados = ['admin', 'administrador', 'miguel', 'root', 'suporte', 'sistema', 'gastos', 'moderador', 'webmaster'];
+    $adminNorm = preg_replace('/[^a-z0-9]/', '', strtolower(ADMIN_USUARIO)) ?? '';
+    if ($adminNorm !== '') {
+        $reservados[] = $adminNorm;
+    }
+    return in_array($normalizado, $reservados, true);
+}
+
+function login_falhas_recentes(string $ip, string $usuario, int $minutos = 15): int
+{
+    try {
+        $desde = date('Y-m-d H:i:s', time() - $minutos * 60);
+        $stmt = auth_db()->prepare('SELECT COUNT(*) FROM tentativas_login WHERE ip = ? AND usuario = ? AND sucesso = 0 AND criado_em >= ?');
+        $stmt->execute([$ip, $usuario, $desde]);
+        return (int) $stmt->fetchColumn();
+    } catch (Throwable $ex) {
+        return 0;
+    }
+}
+
+function login_falhas_ip(string $ip, int $minutos = 15): int
+{
+    try {
+        $desde = date('Y-m-d H:i:s', time() - $minutos * 60);
+        $stmt = auth_db()->prepare('SELECT COUNT(*) FROM tentativas_login WHERE ip = ? AND sucesso = 0 AND criado_em >= ?');
+        $stmt->execute([$ip, $desde]);
+        return (int) $stmt->fetchColumn();
+    } catch (Throwable $ex) {
+        return 0;
+    }
+}
+
+function login_registrar_tentativa(string $ip, string $usuario, bool $sucesso): void
+{
+    try {
+        $auth = auth_db();
+        $auth->prepare('INSERT INTO tentativas_login (ip, usuario, sucesso) VALUES (?, ?, ?)')
+            ->execute([$ip, substr($usuario, 0, 60), $sucesso ? 1 : 0]);
+        if (random_int(1, 50) === 1) {
+            $auth->prepare('DELETE FROM tentativas_login WHERE criado_em < ?')
+                ->execute([date('Y-m-d H:i:s', time() - 86400)]);
+            $auth->prepare('DELETE FROM eventos_limite WHERE criado_em < ?')
+                ->execute([date('Y-m-d H:i:s', time() - 7 * 86400)]);
+        }
+    } catch (Throwable $ex) {
+        error_log('Falha ao registrar tentativa de login: ' . $ex->getMessage());
+    }
+}
+
+/** Retorna true se a acao passou do limite (e registra o evento se permitido). */
+function limite_excedido(string $chave, int $maximo, int $janelaSegundos, ?int $usuarioId = null): bool
+{
+    try {
+        $auth = auth_db();
+        $desde = date('Y-m-d H:i:s', time() - $janelaSegundos);
+        if ($usuarioId !== null && $usuarioId > 0) {
+            $stmt = $auth->prepare('SELECT COUNT(*) FROM eventos_limite WHERE chave = ? AND usuario_id = ? AND criado_em >= ?');
+            $stmt->execute([$chave, $usuarioId, $desde]);
+        } else {
+            $stmt = $auth->prepare('SELECT COUNT(*) FROM eventos_limite WHERE chave = ? AND ip = ? AND criado_em >= ?');
+            $stmt->execute([$chave, ip_cliente(), $desde]);
+        }
+        if ((int) $stmt->fetchColumn() >= $maximo) {
+            return true;
+        }
+        $auth->prepare('INSERT INTO eventos_limite (chave, ip, usuario_id) VALUES (?, ?, ?)')
+            ->execute([$chave, ip_cliente(), $usuarioId]);
+        return false;
+    } catch (Throwable $ex) {
+        return false;
+    }
+}
+
+function auditoria_admin(string $acao, ?int $alvoId = null, ?string $alvoUsuario = null): void
+{
+    try {
+        $admin = usuario_logado();
+        auth_db()->prepare('INSERT INTO auditoria_admin (admin_id, admin_usuario, acao, alvo_id, alvo_usuario, ip) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([
+                $admin ? (int) $admin['id'] : null,
+                $admin ? (string) $admin['usuario'] : null,
+                substr($acao, 0, 60),
+                $alvoId,
+                $alvoUsuario !== null ? substr($alvoUsuario, 0, 60) : null,
+                ip_cliente(),
+            ]);
+    } catch (Throwable $ex) {
+        error_log('Falha ao registrar auditoria admin: ' . $ex->getMessage());
+    }
+}
+
+/* "Nao sou um robo" proprio: desafio aritmetico de uso unico na sessao. */
+
+function captcha_gerar(): array
+{
+    $a = random_int(2, 9);
+    $b = random_int(2, 9);
+    if (random_int(0, 1) === 1 && $a >= $b) {
+        $pergunta = "Quanto é {$a} − {$b}?";
+        $resposta = $a - $b;
+    } else {
+        $pergunta = "Quanto é {$a} + {$b}?";
+        $resposta = $a + $b;
+    }
+    $_SESSION['captcha'] = [
+        'hash' => hash('sha256', (string) $resposta),
+        'pergunta' => $pergunta,
+        'expira' => time() + 10 * 60,
+    ];
+    return $_SESSION['captcha'];
+}
+
+function captcha_atual(): array
+{
+    $atual = $_SESSION['captcha'] ?? null;
+    if (!is_array($atual) || (int) ($atual['expira'] ?? 0) <= time()) {
+        return captcha_gerar();
+    }
+    return $atual;
+}
+
+function captcha_validar(): bool
+{
+    $atual = $_SESSION['captcha'] ?? null;
+    unset($_SESSION['captcha']);
+    if (!is_array($atual) || (int) ($atual['expira'] ?? 0) <= time()) {
+        return false;
+    }
+    $enviado = trim((string) ($_POST['captcha_resposta'] ?? ''));
+    if ($enviado === '' || !preg_match('/^-?\d{1,3}$/', $enviado)) {
+        return false;
+    }
+    return hash_equals((string) $atual['hash'], hash('sha256', (string) (int) $enviado));
+}
+
+function captcha_campo_html(): string
+{
+    $desafio = captcha_atual();
+    return '<div class="campo captcha-campo">'
+        . '<label for="captcha_resposta">Não sou um robô: ' . e($desafio['pergunta']) . '</label>'
+        . '<input type="text" id="captcha_resposta" name="captcha_resposta" inputmode="numeric" pattern="-?[0-9]{1,3}" autocomplete="off" required aria-describedby="captcha-dica">'
+        . '<span class="dica" id="captcha-dica">Responda a continha para continuar. Ela muda a cada tentativa.</span>'
+        . '</div>';
+}
+
+function destino_interno_valido(string $destino): string
+{
+    $destino = trim($destino);
+    if ($destino === '' || str_contains($destino, '\\') || preg_match('/[\r\n]/', $destino)) {
+        return 'index.php';
+    }
+    $partes = parse_url($destino);
+    if ($partes === false || isset($partes['scheme']) || isset($partes['host'])) {
+        return 'index.php';
+    }
+    $pagina = basename((string) ($partes['path'] ?? ''));
+    $permitidas = ['index.php', 'lancamentos.php', 'importar.php', 'categorias.php', 'contas.php',
+        'cartoes.php', 'relatorios.php', 'configuracoes.php', 'senha.php', 'feedback.php', 'admin.php'];
+    if (!in_array($pagina, $permitidas, true)) {
+        return 'index.php';
+    }
+    $query = (string) ($partes['query'] ?? '');
+    return $pagina . ($query !== '' ? '?' . $query : '');
+}
+
+function texto_limitado($valor, int $maximo): string
+{
+    $texto = trim((string) $valor);
+    return mb_strlen($texto) > $maximo ? mb_substr($texto, 0, $maximo) : $texto;
 }
 
 function inicializar_banco(PDO $pdo, bool $semear = false): void
@@ -628,6 +964,12 @@ function usuario_logado(): ?array
     if (empty($_SESSION['usuario_id'])) {
         return null;
     }
+    $ultima = (int) ($_SESSION['ultima_atividade'] ?? 0);
+    if ($ultima > 0 && time() - $ultima > SESSAO_INATIVIDADE_SEGUNDOS) {
+        $_SESSION = [];
+        return null;
+    }
+    $_SESSION['ultima_atividade'] = time();
     static $usuario = null;
     if ($usuario === null) {
         $stmt = auth_db()->prepare('sELECT * FROM usuarios WHERE id = ?');
@@ -731,6 +1073,25 @@ function parse_valor($texto): float
 
     $valor = (float) $texto;
     return $negativo ? -abs($valor) : $valor;
+}
+
+function agora_utc(): string
+{
+    return gmdate('Y-m-d H:i:s');
+}
+
+function data_hora_utc_para_local(?string $valor): string
+{
+    if ($valor === null || trim($valor) === '') {
+        return '—';
+    }
+    try {
+        $dt = new DateTime(trim($valor), new DateTimeZone('UTC'));
+        $dt->setTimezone(new DateTimeZone('America/Sao_Paulo'));
+        return $dt->format('d/m/Y H:i');
+    } catch (Throwable $ex) {
+        return trim($valor);
+    }
 }
 
 function data_br(?string $iso): string
@@ -1122,7 +1483,7 @@ function upload_dir(): string
 function garantir_pasta(string $pasta): void
 {
     if (!is_dir($pasta)) {
-        @mkdir($pasta, 0777, true);
+        @mkdir($pasta, 0700, true);
     }
 }
 
