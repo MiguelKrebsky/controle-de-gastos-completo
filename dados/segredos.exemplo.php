@@ -11,6 +11,8 @@
  *      (ou defina a variável de ambiente GASTOS_ADMIN_HASH, que tem
  *      prioridade sobre este arquivo).
  * Trocar o hash aqui rotaciona a senha do admin no próximo acesso.
+ * Trocar a senha pela tela do sistema também vale e não é revertida
+ * enquanto este hash continuar o mesmo.
  */
 return [
     'admin_hash' => 'COLE_AQUI_O_HASH_GERADO',

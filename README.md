@@ -4,7 +4,7 @@ Sistema web de controle financeiro pessoal feito em **PHP + SQLite**, sem framew
 
 Esta é a versão de portfólio do projeto. Dados reais, bancos SQLite, chaves de API e backups **não são versionados**.
 
-Versão atual: **1.8.0**.
+Versão atual: **1.8.1**.
 
 ## Funcionalidades
 
@@ -104,7 +104,9 @@ Abra `http://127.0.0.1:8090`.
 
 Sem hash válido configurado, a conta admin não é criada nem promovida e o
 login admin falha de forma segura; o restante do sistema funciona
-normalmente. Trocar o hash configurado rotaciona a senha do admin.
+normalmente. Trocar o hash configurado rotaciona a senha do admin; trocar a
+senha pela tela do sistema também funciona e não é revertida pelo hash
+configurado enquanto ele não mudar.
 
 ## Banco de dados
 

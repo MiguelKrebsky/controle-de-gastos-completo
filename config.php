@@ -33,7 +33,7 @@ if (PHP_SAPI !== 'cli' && !headers_sent()) {
 
 define('APP_NOME', 'Gastos');
 define('APP_SUBTITULO', 'Controle mensal do seu dinheiro');
-define('APP_VERSAO', '1.8.0');
+define('APP_VERSAO', '1.8.1');
 define('SENHA_MINIMA', 10);
 define('SESSAO_INATIVIDADE_SEGUNDOS', 2 * 60 * 60);
 define('SCHEMA_VERSAO', 4);
@@ -275,17 +275,46 @@ function garantir_admin(PDO $auth): void
         return;
     }
 
+    // O hash configurado só rotaciona a senha quando ELE muda. Guardamos
+    // uma impressão digital (SHA-256 do hash configurado, nunca o hash)
+    // da última sincronização: se o valor em segredos/ambiente continua o
+    // mesmo, uma senha trocada pela tela do sistema NÃO é revertida.
+    $auth->exec('CREATE TABLE IF NOT EXISTS configuracoes_sistema (
+        chave TEXT PRIMARY KEY,
+        valor TEXT NOT NULL,
+        atualizado_em TEXT NOT NULL DEFAULT (datetime(\'now\',\'localtime\'))
+    )');
+    $impressao = hash('sha256', ADMIN_SENHA_HASH);
+    $stmt = $auth->prepare('SELECT valor FROM configuracoes_sistema WHERE chave = ?');
+    $stmt->execute(['admin_hash_impressao']);
+    $impressaoRegistrada = $stmt->fetchColumn();
+    $stmt->closeCursor();
+    $registrarImpressao = static function () use ($auth, $impressao): void {
+        $stmt = $auth->prepare('INSERT INTO configuracoes_sistema (chave, valor) VALUES (?, ?)
+            ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizado_em = datetime(\'now\',\'localtime\')');
+        $stmt->execute(['admin_hash_impressao', $impressao]);
+    };
+
     if (!$admin) {
         $stmt = $auth->prepare('INSERT INTO usuarios (usuario, senha_hash, email, is_admin, bloqueado, credencial_versao) VALUES (?, ?, NULL, 1, 0, 0)');
         $stmt->execute([ADMIN_USUARIO, ADMIN_SENHA_HASH]);
+        $registrarImpressao();
     } elseif ((int) $admin['is_admin'] !== 1) {
         $stmt = $auth->prepare('UPDATE usuarios SET senha_hash = ?, email = NULL, is_admin = 1, bloqueado = 0, credencial_versao = credencial_versao + 1 WHERE id = ?');
         $stmt->execute([ADMIN_SENHA_HASH, (int) $admin['id']]);
-    } elseif (!hash_equals((string) ($admin['senha_hash'] ?? ''), ADMIN_SENHA_HASH)) {
-        // Hash configurado difere do banco: sincroniza (rotação de senha
-        // do admin trocando o valor em segredos/ambiente).
+        $registrarImpressao();
+    } elseif ($impressaoRegistrada === false) {
+        // Primeira execução com este controle (migração): preserva a senha
+        // que já está no banco e só registra o hash configurado atual.
+        // A partir daqui, trocar o hash configurado rotaciona a senha e
+        // trocar a senha pela tela não é mais desfeito.
+        $registrarImpressao();
+    } elseif (!hash_equals((string) $impressaoRegistrada, $impressao)) {
+        // O hash configurado mudou desde a última sincronização: rotação
+        // de senha do admin trocando o valor em segredos/ambiente.
         $stmt = $auth->prepare('UPDATE usuarios SET senha_hash = ?, credencial_versao = credencial_versao + 1 WHERE id = ?');
         $stmt->execute([ADMIN_SENHA_HASH, (int) $admin['id']]);
+        $registrarImpressao();
     }
 
 }

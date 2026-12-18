@@ -19,6 +19,13 @@
     </div>
     <div class="modal-novidades-corpo">
         <article class="novidade">
+            <span class="novidade-versao">1.8.1</span>
+            <div>
+                <h3>Correção na troca de senha do admin</h3>
+                <p>Corrigimos um problema em que a senha do admin, mesmo após a mensagem de sucesso, voltava para a anterior. Agora a nova senha definida na tela de troca de senha é mantida normalmente.</p>
+            </div>
+        </article>
+        <article class="novidade">
             <span class="novidade-versao">1.8.0</span>
             <div>
                 <h3>Verificação anti-robô e conta mais protegida</h3>
@@ -55,7 +62,7 @@
         </article>
     </div>
     <div class="modal-novidades-rodape">
-        <span>Atualizado em 17/12/2026</span>
+        <span>Atualizado em 18/12/2026</span>
         <button class="btn btn-primario" type="button" data-fechar-novidades>Entendi</button>
     </div>
 </dialog>
